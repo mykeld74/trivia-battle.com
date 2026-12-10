@@ -1,185 +1,159 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { browser } from '$app/environment';
-	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
-	import { authClient } from '$lib/auth-client';
-	import { goto, invalidateAll } from '$app/navigation';
-import appLogo from '$lib/assets/logo.svg';
+	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
+	import { page } from '$app/state'
+	import { resolve } from '$app/paths'
+	import { onMount } from 'svelte'
+	import { authClient } from '$lib/auth-client'
+	import { goto, invalidateAll } from '$app/navigation'
+	import LogoMark from '$lib/components/LogoMark.svelte'
 
-	let { children, data } = $props();
-	let isSigningOut = $state(false);
-	let sidebarCollapsed = $state(false);
-	let theme = $state<'light' | 'dark'>('light');
+	let { children, data } = $props()
+	let isSigningOut = $state(false)
+	let theme = $state<'light' | 'dark'>('dark')
 
-	type NavHref = '/dashboard' | '/orgs' | '/question-preview';
+	type NavHref = '/dashboard' | '/orgs' | '/question-preview'
 
-	const navItems: Array<{ href: NavHref; label: string; icon: string }> = [
-		{
-			href: '/dashboard',
-			label: 'Dashboard',
-			icon: 'dashboard'
-		},
-		{
-			href: '/orgs',
-			label: 'Organizations',
-			icon: 'organizations'
-		},
-		{
-			href: '/question-preview',
-			label: 'Question Preview',
-			icon: 'preview'
-		}
-	];
+	const navItems: Array<{ href: NavHref; label: string }> = [
+		{ href: '/dashboard', label: 'Dashboard' },
+		{ href: '/orgs', label: 'Groups' },
+		{ href: '/question-preview', label: 'Question preview' }
+	]
+
+	const displayName = $derived(data.user.name ?? data.user.email ?? 'Player')
+	const initials = $derived(
+		displayName
+			.split(/[\s@.]+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part: string) => part[0]?.toUpperCase() ?? '')
+			.join('')
+	)
 
 	onMount(() => {
-		const storedTheme = localStorage.getItem('theme');
-		const storedSidebarState = localStorage.getItem('appSidebarCollapsed');
-
-		if (storedSidebarState === 'true' || storedSidebarState === 'false') {
-			sidebarCollapsed = storedSidebarState === 'true';
-		}
-
+		const storedTheme = localStorage.getItem('theme')
 		if (storedTheme === 'light' || storedTheme === 'dark') {
-			theme = storedTheme;
+			theme = storedTheme
 		} else {
-			const currentTheme = document.documentElement.dataset.theme;
-			theme = currentTheme === 'dark' ? 'dark' : 'light';
+			theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 		}
-
-		document.documentElement.dataset.theme = theme;
-		document.documentElement.style.colorScheme = theme;
-	});
+		document.documentElement.dataset.theme = theme
+		document.documentElement.style.colorScheme = theme
+	})
 
 	async function signOut() {
-		if (isSigningOut) return;
-		isSigningOut = true;
-		await authClient.signOut();
-		await invalidateAll();
-		await goto(resolve('/login'));
-		isSigningOut = false;
+		if (isSigningOut) return
+		isSigningOut = true
+		await authClient.signOut()
+		await invalidateAll()
+		await goto(resolve('/login'))
+		isSigningOut = false
 	}
 
 	function isActive(href: string): boolean {
-		if (href === '/dashboard') {
-			return page.url.pathname === '/dashboard';
-		}
-		return page.url.pathname.startsWith(href);
+		if (href === '/dashboard') return page.url.pathname === '/dashboard'
+		return page.url.pathname.startsWith(href)
 	}
 
 	function toggleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.dataset.theme = theme;
-		document.documentElement.style.colorScheme = theme;
-		localStorage.setItem('theme', theme);
-		document.cookie = `theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
-	}
-
-	function toggleSidebar() {
-		sidebarCollapsed = !sidebarCollapsed;
-		if (browser) {
-			localStorage.setItem('appSidebarCollapsed', String(sidebarCollapsed));
-		}
+		theme = theme === 'dark' ? 'light' : 'dark'
+		document.documentElement.dataset.theme = theme
+		document.documentElement.style.colorScheme = theme
+		localStorage.setItem('theme', theme)
+		document.cookie = `theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`
 	}
 </script>
 
-<svelte:head>
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-	<link
-		href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300..800&display=swap"
-		rel="stylesheet"
-	/>
-</svelte:head>
+<div class="appShell">
+	<header class="appHeader">
+		<div class="appHeaderInner">
+			<a class="wordmark" href={resolve('/dashboard')}>
+				<LogoMark />
+				Trivia<span>Battle</span>
+			</a>
 
-<div class:sidebarCollapsed class="appShell">
-	<aside class="appSidebar">
-		<div class="sidebarTop">
-			<div class="brand">
-				<img class="brandLogo" src={appLogo} alt="Trivia Admin" />
-			</div>
-			<button
-				class="sidebarToggle"
-				type="button"
-				onclick={toggleSidebar}
-				aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-				title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-			>
-				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path d={sidebarCollapsed ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}></path>
-				</svg>
-			</button>
-		</div>
+			<nav class="appNav" aria-label="Primary navigation">
+				{#each navItems as item (item.href)}
+					<a
+						class:active={isActive(item.href)}
+						aria-current={isActive(item.href) ? 'page' : undefined}
+						href={resolve(item.href)}>{item.label}</a
+					>
+				{/each}
+			</nav>
 
-		<nav class="sidebarNav" aria-label="Primary navigation">
-			{#each navItems as item (item.href)}
-				<a class:active={isActive(item.href)} href={resolve(item.href)}>
-					<span class="navIcon" aria-hidden="true">
-						{#if item.icon === 'dashboard'}
-							<svg viewBox="0 0 24 24" aria-hidden="true">
-								<rect x="3" y="3" width="8" height="8" rx="1.5"></rect>
-								<rect x="13" y="3" width="8" height="5" rx="1.5"></rect>
-								<rect x="13" y="10" width="8" height="11" rx="1.5"></rect>
-								<rect x="3" y="13" width="8" height="8" rx="1.5"></rect>
-							</svg>
-						{:else}
-							<svg viewBox="0 0 24 24" aria-hidden="true">
-								<circle cx="9" cy="8" r="3"></circle>
-								<circle cx="17" cy="9" r="2.5"></circle>
-								<path d="M4.5 18.5C4.8 15.9 6.9 14 9.5 14H10.4C13 14 15.1 15.9 15.4 18.5"></path>
-								<path d="M14 18.5C14.2 16.9 15.6 15.7 17.2 15.7H17.8C19.4 15.7 20.8 16.9 21 18.5"
-								></path>
-							</svg>
-						{/if}
-					</span>
-					<span class="navLabel">{item.label}</span>
-				</a>
-			{/each}
-		</nav>
-
-		<div class="sidebarBottom">
-			<div class="userMeta">
-				<p class="userInfo">{data.user.name ?? data.user.email}</p>
-				<p class="userRole">Player</p>
-			</div>
-			<button class="buttonGhost sidebarThemeToggle" type="button" onclick={toggleTheme}>
-				<span class="navIcon" aria-hidden="true">
+			<div class="appHeaderActions">
+				<button
+					class="iconButton"
+					type="button"
+					onclick={toggleTheme}
+					aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+					title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+				>
 					{#if theme === 'dark'}
-						<svg viewBox="0 0 24 24">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
 							<circle cx="12" cy="12" r="4"></circle>
 							<path
-								d="M12 2.5v3M12 18.5v3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M2.5 12h3M18.5 12h3M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2"
+								d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
 							></path>
 						</svg>
 					{:else}
-						<svg viewBox="0 0 24 24">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
 							<path d="M20.8 14.6A8.9 8.9 0 1 1 9.4 3.2a7.5 7.5 0 1 0 11.4 11.4Z"></path>
 						</svg>
 					{/if}
+				</button>
+				<span class="userBadge">
+					<span class="avatar" aria-hidden="true">{initials}</span>
+					<span class="userName">{displayName}</span>
 				</span>
-				<span class="navLabel">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-			</button>
-			<button
-				class="buttonGhost sidebarSignOut"
-				type="button"
-				onclick={signOut}
-				disabled={isSigningOut}
-			>
-				<span class="navIcon" aria-hidden="true">
-					<svg viewBox="0 0 24 24">
+				<button
+					class="iconButton"
+					type="button"
+					onclick={signOut}
+					disabled={isSigningOut}
+					aria-label="Sign out"
+					title="Sign out"
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
 						<path d="M9 3.5H5.8A2.3 2.3 0 0 0 3.5 5.8v12.4a2.3 2.3 0 0 0 2.3 2.3H9"></path>
 						<path d="M14 7.5 19 12l-5 4.5"></path>
 						<path d="M10 12h9"></path>
 					</svg>
-				</span>
-				<span class="navLabel">{isSigningOut ? 'Signing out...' : 'Sign out'}</span>
-			</button>
+				</button>
+			</div>
 		</div>
-	</aside>
+	</header>
 
 	<main class="appMain">
-		<div class="appMainInner">
-			{@render children()}
-		</div>
+		{@render children()}
 	</main>
+
+	<footer class="appFooter">
+		<div class="appFooterInner"><LegalLinks /></div>
+	</footer>
 </div>
+
+<style>
+	.appFooter {
+		border-top: 1px solid var(--line);
+	}
+
+	/* lines up with the header's content width */
+	.appFooterInner {
+		max-width: 1280px;
+		margin-inline: auto;
+		padding: 1.25rem 2rem 1.75rem;
+	}
+
+	@media (max-width: 760px) {
+		.appFooterInner {
+			padding-inline: 1.25rem;
+		}
+	}
+
+	@media (max-width: 760px) {
+		.userName {
+			display: none;
+		}
+	}
+</style>

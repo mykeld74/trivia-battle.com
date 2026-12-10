@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+/**
+ * Multiplayer test for the game server. Runs the real Worker locally (wrangler dev), a stand-in
+ * for the website's /api/games/* endpoints, and a crowd of simulated players, then checks:
+ *   - a full game plays through every question and the round break, with correct scoring
+ *   - a player who drops mid-question reconnects to the same question, timer and answer
+ *   - the game server restarting mid-game loses nothing and the game finishes
+ *   - saving final scores is retried after failures and lands exactly once
+ *
+ *   cd game && node test/multiplayer.mjs            (12 players)
+ *   PLAYERS=20 node test/multiplayer.mjs
+ */
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PartySocket } from 'partysocket'
+
+const PLAYERS = Number(process.env.PLAYERS ?? 12)
+const GAME_PORT = 18999
+const APP_PORT = 18788
+const SECRET = 'test-secret'
+const GAME_ID = `test-${Date.now()}`
+const ROUNDS = 2
+const PER_ROUND = 3
+const TIMER_SECONDS = 4
+const FINISH_FAILURES = 2
+const POINTS = { easy: 5, medium: 7, hard: 10 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const failures = []
+const check = (ok, message) => {
+	console.log(`${ok ? '  ✓' : '  ✗'} ${message}`)
+	if (!ok) failures.push(message)
+}
+
+// ---------- Stand-in for the website's internal API ----------
+
+const questions = Array.from({ length: ROUNDS * PER_ROUND }, (_, index) => ({
+	id: `q${index}`,
+	question_text: `Question ${index + 1}?`,
+	correct_answer: `right-${index}`,
+	incorrect_answers: [`wrong-a-${index}`, `wrong-b-${index}`, `wrong-c-${index}`],
+	category: 'Test',
+	difficulty: ['easy', 'medium', 'hard'][index % 3]
+}))
+const finishCalls = []
+let activateCalls = 0
+
+const app = createServer(async (req, res) => {
+	const body = await new Promise((resolve) => {
+		let data = ''
+		req.on('data', (chunk) => (data += chunk))
+		req.on('end', () => resolve(data ? JSON.parse(data) : null))
+	})
+	const send = (status, payload) => {
+		res.writeHead(status, { 'content-type': 'application/json' })
+		res.end(JSON.stringify(payload))
+	}
+	if (req.headers['x-partykit-secret'] !== SECRET) return send(403, { error: 'Forbidden' })
+	const path = req.url.replace(`/api/games/${GAME_ID}`, '')
+	if (path === '/bootstrap') {
+		const match = /^tok-(\d+)$/.exec(body?.token ?? '')
+		if (!match) return send(401, { error: 'Unauthorized' })
+		const n = Number(match[1])
+		return send(200, {
+			userId: `u${n}`,
+			displayName: `Player ${n}`,
+			isHost: n === 1,
+			canManage: n <= 2,
+			game: {
+				id: GAME_ID,
+				orgId: 'org-test',
+				hostUserId: 'u1',
+				timerSeconds: TIMER_SECONDS,
+				totalQuestions: questions.length,
+				rounds: ROUNDS,
+				questionsPerRound: PER_ROUND,
+				roundSettings: [],
+				status: 'lobby'
+			}
+		})
+	}
+	if (path === '/questions') return send(200, { questions })
+	if (path === '/activate') {
+		activateCalls += 1
+		return send(200, { ok: true })
+	}
+	if (path === '/finish') {
+		finishCalls.push(body)
+		if (finishCalls.length <= FINISH_FAILURES) return send(503, { error: 'Database unavailable' })
+		return send(200, { ok: true })
+	}
+	send(404, { error: 'Not found' })
+})
+
+// ---------- The game server ----------
+
+let worker
+let persistDir
+async function startWorker() {
+	worker = spawn(
+		'npx',
+		[
+			'wrangler',
+			'dev',
+			'--port',
+			String(GAME_PORT),
+			'--ip',
+			'127.0.0.1',
+			'--persist-to',
+			persistDir,
+			'--var',
+			`APP_URL:http://127.0.0.1:${APP_PORT}`,
+			'--var',
+			'MIN_PLAYERS:1',
+			'--var',
+			'REVEAL_MS:1200',
+			'--var',
+			'ROUND_BREAK_MS:2500'
+		],
+		{
+			cwd: new URL('..', import.meta.url).pathname,
+			env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+			stdio: ['ignore', 'pipe', 'pipe'],
+			detached: true // own process group, so stopping it also stops workerd
+		}
+	)
+	let log = ''
+	const append = (chunk) => {
+		log += chunk
+		if (process.env.DEBUG) process.stdout.write(`[worker] ${chunk}`)
+	}
+	worker.stdout.on('data', append)
+	worker.stderr.on('data', append)
+	for (let i = 0; i < 120; i += 1) {
+		try {
+			const response = await fetch(`http://127.0.0.1:${GAME_PORT}/health`)
+			if (response.ok) return
+		} catch {
+			// not up yet
+		}
+		await sleep(500)
+	}
+	throw new Error(`Game server did not start:\n${log}`)
+}
+async function stopWorker() {
+	if (!worker) return
+	const exited = new Promise((resolve) => worker.once('exit', resolve))
+	const signalGroup = (signal) => {
+		try {
+			process.kill(-worker.pid, signal)
+		} catch {
+			// already gone
+		}
+	}
+	signalGroup('SIGTERM')
+	await Promise.race([exited, sleep(5000)])
+	signalGroup('SIGKILL')
+	// wait until the port is actually free
+	for (let i = 0; i < 40; i += 1) {
+		try {
+			await fetch(`http://127.0.0.1:${GAME_PORT}/health`)
+			await sleep(250)
+		} catch {
+			break
+		}
+	}
+	worker = undefined
+}
+
+// ---------- Simulated players ----------
+
+class Player {
+	constructor(n) {
+		this.n = n
+		this.userId = `u${n}`
+		this.events = []
+		this.answered = new Map() // questionIndex -> answer
+		this.clockOffset = 0
+		this.connect()
+	}
+	connect() {
+		this.socket = new PartySocket({
+			host: `127.0.0.1:${GAME_PORT}`,
+			room: GAME_ID,
+			query: { token: `tok-${this.n}` },
+			maxRetries: 100,
+			minReconnectionDelay: 200,
+			maxReconnectionDelay: 1000
+		})
+		this.socket.addEventListener('message', (event) => this.onMessage(JSON.parse(event.data)))
+	}
+	onMessage(event) {
+		this.events.push(event)
+		if (event.serverNow) this.clockOffset = event.serverNow - Date.now()
+		if (event.type === 'game:question-start')
+			this.maybeAnswer(event.questionIndex, event.question.choices)
+		if (
+			event.type === 'game:state' &&
+			event.liveQuestion &&
+			event.phase === 'question' &&
+			!event.liveQuestion.yourAnswer
+		) {
+			this.maybeAnswer(event.liveQuestion.questionIndex, event.liveQuestion.question.choices)
+		}
+	}
+	maybeAnswer(questionIndex, choices) {
+		if (this.answered.has(questionIndex)) return
+		if (!this.alwaysAnswer && Math.random() < 0.1) return // some players miss questions
+		const answer =
+			Math.random() < 0.6 ? `right-${questionIndex}` : choices.find((c) => c.startsWith('wrong'))
+		setTimeout(
+			() => {
+				if (this.answered.has(questionIndex)) return
+				this.answered.set(questionIndex, answer)
+				this.socket.send(JSON.stringify({ type: 'player:answer', answer }))
+			},
+			100 + Math.random() * 1500
+		)
+	}
+	send(event) {
+		this.socket.send(JSON.stringify(event))
+	}
+	last(type) {
+		return this.events.filter((event) => event.type === type).at(-1)
+	}
+	all(type) {
+		return this.events.filter((event) => event.type === type)
+	}
+}
+
+async function waitFor(predicate, label, timeoutMs = 30_000) {
+	const start = Date.now()
+	while (Date.now() - start < timeoutMs) {
+		if (predicate()) return
+		await sleep(50)
+	}
+	throw new Error(`Timed out waiting for: ${label}`)
+}
+
+// ---------- The test ----------
+
+async function main() {
+	persistDir = await mkdtemp(join(tmpdir(), 'trivia-game-'))
+	await writeFile(new URL('../.dev.vars', import.meta.url), `PARTYKIT_INTERNAL_SECRET=${SECRET}\n`)
+	await new Promise((resolve) => app.listen(APP_PORT, '127.0.0.1', resolve))
+	await startWorker()
+	console.log(`Game server up. ${PLAYERS} players joining game ${GAME_ID}…`)
+
+	const players = Array.from({ length: PLAYERS }, (_, i) => new Player(i + 1))
+	const [host, observer] = players
+	await waitFor(() => players.every((p) => p.last('game:state')), 'everyone to get the lobby state')
+	check(host.last('game:state').youAreHost, 'player 1 is the host')
+
+	host.send({ type: 'host:start' })
+	await waitFor(() => observer.all('game:question-start').length >= 1, 'first question')
+	const q0 = observer.last('game:question-start')
+	const lead = q0.endsAt - q0.serverNow
+	check(
+		Math.abs(lead - TIMER_SECONDS * 1000) < 300,
+		`question carries its closing time (${lead} ms ahead of server clock)`
+	)
+	check(activateCalls >= 1, 'game marked active on the website')
+
+	// --- Reconnect mid-question ---
+	await waitFor(() => observer.all('game:question-start').length >= 2, 'second question')
+	const dropper = players[4]
+	dropper.alwaysAnswer = true
+	// Drop only once the server has their answer, so we can check it is remembered.
+	const q1 = observer.last('game:question-start')
+	const q1At = observer.events.indexOf(q1)
+	await waitFor(
+		() =>
+			observer.events
+				.slice(q1At)
+				.some((e) => e.type === 'game:answer-received' && e.userId === dropper.userId),
+		"the server to receive player 5's answer to question 2"
+	)
+	const answerBefore = dropper.answered.get(1)
+	dropper.socket.close()
+	await sleep(400)
+	const eventsBefore = dropper.events.length
+	dropper.connect()
+	await waitFor(
+		() =>
+			dropper.events.length > eventsBefore &&
+			dropper.events.slice(eventsBefore).some((e) => e.type === 'game:state'),
+		'reconnect snapshot'
+	)
+	const snap = dropper.events.slice(eventsBefore).find((e) => e.type === 'game:state')
+	if (snap.phase === 'question') {
+		check(
+			snap.liveQuestion?.question.id === q1.question.id,
+			'reconnected player gets the same question back'
+		)
+		check(snap.liveQuestion?.endsAt === q1.endsAt, 'reconnected player gets the same closing time')
+		check(
+			JSON.stringify(snap.liveQuestion?.question.choices) === JSON.stringify(q1.question.choices),
+			'answer order is unchanged'
+		)
+		check(
+			snap.liveQuestion?.yourAnswer === answerBefore,
+			`their earlier answer is remembered ("${answerBefore}")`
+		)
+	} else {
+		check(
+			snap.phase === 'reveal' && snap.reveal?.correctAnswer === 'right-1',
+			'reconnected during the reveal and got the reveal'
+		)
+	}
+
+	// --- Round break ---
+	await waitFor(() => observer.last('game:round-break'), 'round break', 40_000)
+	const rb = observer.last('game:round-break')
+	check(
+		rb.roundNumber === 1 && rb.nextRound.roundNumber === 2,
+		'round break after round 1, announcing round 2'
+	)
+	check(rb.standings.length === PLAYERS, 'round break standings include every player')
+
+	// --- Restart the game server mid-question in round 2 ---
+	await waitFor(
+		() => observer.all('game:question-start').length >= 4,
+		'first question of round 2',
+		40_000
+	)
+	const q3 = observer.last('game:question-start')
+	console.log('  … restarting the game server mid-question')
+	await stopWorker()
+	await startWorker()
+	await waitFor(
+		() =>
+			observer.events.some((e, i) => i > observer.events.indexOf(q3) && e.type === 'game:state'),
+		'players to reconnect after the restart',
+		40_000
+	)
+	const after = observer.events
+		.slice(observer.events.indexOf(q3) + 1)
+		.find((e) => e.type === 'game:state')
+	check(
+		after.liveQuestion?.question.id === q3.question.id || after.phase !== 'question',
+		'after the restart the game resumes at the same question'
+	)
+
+	// --- Finish ---
+	await waitFor(
+		() => players.every((p) => p.last('game:finished') || p.last('game:state')?.leaderboard),
+		'everyone to see final scores',
+		60_000
+	)
+	const reveals = observer.all('game:reveal')
+	const revealedAnswers = reveals.map((r) => r.correctAnswer)
+	check(
+		new Set(revealedAnswers).size === questions.length,
+		`all ${questions.length} questions were revealed`
+	)
+	check(revealedAnswers.length === questions.length, 'no question was revealed twice')
+
+	const final = (observer.last('game:finished') ?? observer.last('game:state')).leaderboard
+	let scoresAddUp = true
+	for (const row of final) {
+		// Each player's total is the sum of the points shown at each reveal (the last reveal per question).
+		const byQuestion = new Map()
+		for (const r of reveals)
+			byQuestion.set(
+				r.correctAnswer,
+				r.playerResults.find((p) => p.userId === row.userId)?.pointsEarned ?? 0
+			)
+		const sum = [...byQuestion.values()].reduce((a, b) => a + b, 0)
+		if (sum !== row.score) scoresAddUp = false
+	}
+	check(scoresAddUp, 'every final score equals the points awarded question by question')
+	const maxPossible = questions.reduce((total, q) => total + POINTS[q.difficulty], 0)
+	check(
+		final.every((row) => row.score <= maxPossible),
+		'no score exceeds the maximum possible'
+	)
+
+	await waitFor(
+		() => finishCalls.length > FINISH_FAILURES,
+		'results to be saved after retries',
+		60_000
+	)
+	check(
+		finishCalls.length === FINISH_FAILURES + 1,
+		`results saved on attempt ${finishCalls.length} after ${FINISH_FAILURES} failures, and only once`
+	)
+	check(
+		JSON.stringify(finishCalls.at(-1).players) === JSON.stringify(final),
+		'saved results match the final scoreboard'
+	)
+
+	for (const p of players) p.socket.close()
+	await stopWorker()
+	app.close()
+	await rm(persistDir, { recursive: true, force: true })
+	await rm(new URL('../.dev.vars', import.meta.url), { force: true })
+	console.log(failures.length ? `\n${failures.length} check(s) failed.` : '\nAll checks passed.')
+	process.exit(failures.length ? 1 : 0)
+}
+
+main().catch(async (error) => {
+	console.error(`\nTest error: ${error.message}`)
+	await stopWorker()
+	process.exit(1)
+})

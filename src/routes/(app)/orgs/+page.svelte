@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths'
 	import { onMount } from 'svelte'
 	import { authClient } from '$lib/auth-client'
 	import { slugify } from '$lib/utils/slugify'
@@ -54,8 +55,8 @@
 	{/if}
 
 	<div class="layoutGridCards">
-		{#each organizations as org}
-			<a class="card layoutStack" href={`/orgs/${org.slug}`}>
+		{#each organizations as org (org.id)}
+			<a class="card layoutStack" href={resolve('/(app)/orgs/[orgSlug]', { orgSlug: org.slug })}>
 				<strong>{org.name}</strong>
 				<span class="muted">/{org.slug}</span>
 			</a>

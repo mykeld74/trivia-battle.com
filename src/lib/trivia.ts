@@ -1,6 +1,15 @@
-import { and, eq, gte, notInArray, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm'
 import { db } from '$lib/db'
-import { questionUsage, questionsCache } from '$lib/schema'
+import { games, questionUsage, questionsCache } from '$lib/schema'
+
+/**
+ * A question isn't asked again in the same group for this many days. Each group is tracked
+ * separately, so a question one group has seen can still come up for another group.
+ */
+export const QUESTION_REUSE_DAYS = 365
+
+/** Only games that actually started count; questions in a game nobody played stay available. */
+const PLAYED_STATUSES = ['active', 'finished']
 
 export type CachedQuestion = {
 	id: string
@@ -25,28 +34,39 @@ export async function selectQuestionsForGame({
 	orgId,
 	count,
 	category,
-	difficulty
+	difficulties = [],
+	excludeIds = []
 }: {
 	orgId: string
 	count: number
 	category?: string
-	difficulty?: string
+	/** Any of these; empty means every difficulty. */
+	difficulties?: string[]
+	/** Questions already picked for earlier rounds of the same game. */
+	excludeIds?: string[]
 }): Promise<CachedQuestion[]> {
-	const since30Days = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+	const reuseCutoff = new Date(Date.now() - QUESTION_REUSE_DAYS * 24 * 60 * 60 * 1000)
 
 	const recentlyUsed = await db
 		.select({ questionId: questionUsage.questionId })
 		.from(questionUsage)
-		.where(and(eq(questionUsage.orgId, orgId), gte(questionUsage.askedAt, since30Days)))
+		.innerJoin(games, eq(games.id, questionUsage.gameId))
+		.where(
+			and(
+				eq(questionUsage.orgId, orgId),
+				gte(questionUsage.askedAt, reuseCutoff),
+				inArray(games.status, PLAYED_STATUSES)
+			)
+		)
 
-	const usedQuestionIds = recentlyUsed.map((row) => row.questionId)
+	const usedQuestionIds = [...recentlyUsed.map((row) => row.questionId), ...excludeIds]
 
 	const filters = []
 	if (category) {
 		filters.push(eq(questionsCache.category, category))
 	}
-	if (difficulty) {
-		filters.push(eq(questionsCache.difficulty, difficulty))
+	if (difficulties.length > 0) {
+		filters.push(inArray(questionsCache.difficulty, difficulties))
 	}
 	if (usedQuestionIds.length > 0) {
 		filters.push(notInArray(questionsCache.id, usedQuestionIds))
@@ -67,5 +87,36 @@ export async function selectQuestionsForGame({
 		incorrectAnswers: row.incorrectAnswers as string[],
 		category: row.category,
 		difficulty: row.difficulty
+	}))
+}
+
+export type QuestionAvailability = {
+	category: string
+	difficulty: string
+	available: number
+}
+
+/** Questions this group hasn't been asked within QUESTION_REUSE_DAYS, by category and difficulty. */
+export async function getQuestionAvailability(orgId: string): Promise<QuestionAvailability[]> {
+	const result = await db.execute(sql`
+		SELECT qc.category, qc.difficulty, COUNT(*)::int AS available
+		FROM questions_cache qc
+		WHERE NOT EXISTS (
+			SELECT 1 FROM question_usage qu
+			INNER JOIN games g ON g.id = qu.game_id
+			WHERE qu.question_id = qc.id
+				AND qu.org_id = ${orgId}
+				AND g.status IN (${sql.join(
+					PLAYED_STATUSES.map((status) => sql`${status}`),
+					sql`, `
+				)})
+				AND qu.asked_at >= (NOW() AT TIME ZONE 'UTC') - make_interval(days => ${QUESTION_REUSE_DAYS})
+		)
+		GROUP BY qc.category, qc.difficulty
+	`)
+	return result.rows.map((row) => ({
+		category: String(row.category),
+		difficulty: String(row.difficulty),
+		available: Number(row.available) || 0
 	}))
 }

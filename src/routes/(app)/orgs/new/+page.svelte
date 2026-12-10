@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths'
 	import { authClient } from '$lib/auth-client'
 	import { goto } from '$app/navigation'
 	import { slugify } from '$lib/utils/slugify'
@@ -15,7 +16,7 @@
 			errorMessage = result.error.message ?? 'Failed to create organization'
 			return
 		}
-		await goto('/orgs')
+		await goto(resolve('/orgs'))
 	}
 
 	$effect(() => {

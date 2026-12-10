@@ -1,33 +1,38 @@
 <script lang="ts">
-	import type { GamePhase, PlayerResult, QuestionPayload } from '$lib/partykit-events';
+	import type { GamePhase, PlayerResult, QuestionPayload } from '$lib/partykit-events'
 
 	type QuestionPanelProps = {
-		phase: GamePhase;
-		questionIndex: number;
-		totalQuestions: number;
-		questionDurationSeconds: number;
-		timerIsRunning?: boolean;
-		questionCategory?: string | null;
-		questionDifficulty?: string | null;
-		currentQuestion: QuestionPayload | null;
-		timeLeft: number;
-		answeredCount: number;
-		totalConnected: number;
-		hasAnswered: boolean;
-		selectedAnswer: string | null;
-		revealAnswer: string | null;
-		revealResults: PlayerResult[];
-		onSelectAnswer?: (choice: string) => void;
-	};
+		phase: GamePhase
+		questionIndex: number
+		totalQuestions: number
+		questionDurationSeconds: number
+		/** Round numbering; questionIndex and totalQuestions are within the round. */
+		roundNumber?: number
+		totalRounds?: number
+		timerIsRunning?: boolean
+		questionCategory?: string | null
+		questionDifficulty?: string | null
+		currentQuestion: QuestionPayload | null
+		timeLeft: number
+		answeredCount: number
+		totalConnected: number
+		hasAnswered: boolean
+		selectedAnswer: string | null
+		revealAnswer: string | null
+		revealResults: PlayerResult[]
+		onSelectAnswer?: (choice: string) => void
+	}
 
-	const correctTerms = ['Correct', 'Nailed it', 'Nice work', 'You got it', 'Right answer'];
-	const wrongTerms = ['Wrong', 'Not quite', 'Missed it', 'Incorrect', 'Nope'];
+	const correctTerms = ['Correct', 'Nailed it', 'Nice work', 'You got it', 'Right answer']
+	const wrongTerms = ['Wrong', 'Not quite', 'Missed it', 'Incorrect', 'Nope']
 
 	let {
 		phase,
 		questionIndex,
 		totalQuestions,
 		questionDurationSeconds,
+		roundNumber = 1,
+		totalRounds = 1,
 		timerIsRunning = false,
 		questionCategory = null,
 		questionDifficulty = null,
@@ -40,135 +45,165 @@
 		revealAnswer,
 		revealResults,
 		onSelectAnswer
-	}: QuestionPanelProps = $props();
+	}: QuestionPanelProps = $props()
 
 	function pickRandomTerm(terms: string[]): string {
-		return terms[Math.floor(Math.random() * terms.length)] ?? terms[0] ?? '';
+		return terms[Math.floor(Math.random() * terms.length)] ?? terms[0] ?? ''
 	}
 
 	function pointsForDifficulty(difficulty: string | null): number | null {
-		if (!difficulty) return null;
-		const normalizedDifficulty = difficulty.toLowerCase();
-		if (normalizedDifficulty === 'hard') return 10;
-		if (normalizedDifficulty === 'medium') return 7;
-		if (normalizedDifficulty === 'easy') return 5;
-		return null;
+		if (!difficulty) return null
+		const normalizedDifficulty = difficulty.toLowerCase()
+		if (normalizedDifficulty === 'hard') return 10
+		if (normalizedDifficulty === 'medium') return 7
+		if (normalizedDifficulty === 'easy') return 5
+		return null
 	}
 
 	function isCorrectChoice(choice: string): boolean {
-		return revealAnswer !== null && choice === revealAnswer;
+		return revealAnswer !== null && choice === revealAnswer
 	}
 
 	function isWrongChoice(choice: string): boolean {
-		return revealAnswer !== null && selectedAnswer === choice && choice !== revealAnswer;
+		return revealAnswer !== null && selectedAnswer === choice && choice !== revealAnswer
 	}
 
 	function choiceClass(choice: string): string {
 		if (revealAnswer) {
-			if (isCorrectChoice(choice)) return 'choice choiceCorrect';
-			if (isWrongChoice(choice)) return 'choice choiceWrong';
-			return 'choice choiceMuted';
+			if (isCorrectChoice(choice)) return 'choice choiceCorrect'
+			if (isWrongChoice(choice)) return 'choice choiceWrong'
+			return 'choice choiceMuted'
 		}
-		if (selectedAnswer === choice) return 'choice choiceSelected';
-		return 'choice';
+		if (selectedAnswer === choice) return 'choice choiceSelected'
+		return 'choice'
 	}
 
 	const revealVerdictType = $derived.by(() => {
-		if (phase !== 'reveal') return null;
-		if (selectedAnswer === null) return 'no-answer';
-		if (revealAnswer === null) return null;
-		return selectedAnswer === revealAnswer ? 'correct' : 'wrong';
-	});
+		if (phase !== 'reveal') return null
+		if (selectedAnswer === null) return 'no-answer'
+		if (revealAnswer === null) return null
+		return selectedAnswer === revealAnswer ? 'correct' : 'wrong'
+	})
 
-	let revealVerdictLabel = $state<string | null>(null);
-	let lastVerdictType = $state<string | null>(null);
+	let revealVerdictLabel = $state<string | null>(null)
+	let lastVerdictType = $state<string | null>(null)
 
 	$effect(() => {
-		if (revealVerdictType === lastVerdictType) return;
-		lastVerdictType = revealVerdictType;
+		if (revealVerdictType === lastVerdictType) return
+		lastVerdictType = revealVerdictType
 		if (revealVerdictType === 'correct') {
-			revealVerdictLabel = pickRandomTerm(correctTerms);
+			revealVerdictLabel = pickRandomTerm(correctTerms)
 		} else if (revealVerdictType === 'wrong') {
-			revealVerdictLabel = pickRandomTerm(wrongTerms);
+			revealVerdictLabel = pickRandomTerm(wrongTerms)
 		} else if (revealVerdictType === 'no-answer') {
-			revealVerdictLabel = 'No answer';
+			revealVerdictLabel = 'No answer'
 		} else {
-			revealVerdictLabel = null;
+			revealVerdictLabel = null
 		}
-	});
+	})
 
 	const timerProgressPercent = $derived(
 		questionDurationSeconds <= 0
 			? 0
 			: Math.max(0, Math.min(100, (timeLeft / questionDurationSeconds) * 100))
-	);
-	const questionPoints = $derived(pointsForDifficulty(questionDifficulty));
+	)
+	const questionPoints = $derived(pointsForDifficulty(questionDifficulty))
+	const choiceLetters = ['A', 'B', 'C', 'D', 'E', 'F']
 </script>
 
-<section class="card layoutStack questionPanel">
-	<div class="questionHeaderRow">
-		<h2>Question {questionIndex + 1} of {totalQuestions}</h2>
-		<div class="questionMeta">
+<section class="questionPanel" aria-live="polite">
+	<div class="qTop">
+		<div class="qProgress">
+			<span class="eyebrow">
+				{#if totalRounds > 1}<span class="roundTag">Round {roundNumber} of {totalRounds}</span> ·{/if}
+				Question {questionIndex + 1} of {totalQuestions}
+			</span>
+			<div class="segments" aria-hidden="true">
+				{#each Array.from({ length: totalQuestions }) as _, index (index)}
+					<span class:done={index < questionIndex} class:current={index === questionIndex}></span>
+				{/each}
+			</div>
+		</div>
+		<div class="qMeta">
 			{#if questionCategory}
-				<span class="questionCategoryPill">{questionCategory}</span>
+				<span class="qPill">{questionCategory}</span>
 			{/if}
 			{#if questionPoints !== null}
-				<span class="questionPointsLabel">{questionPoints} points</span>
+				<span class="qPill qPillAccent">
+					{questionDifficulty ? `${questionDifficulty} · ` : ''}{questionPoints} pts
+				</span>
 			{/if}
 		</div>
 	</div>
-	<p class="questionText">{currentQuestion?.text}</p>
-	<div class="layoutRow">
-		<div
-			class="timerCircle"
-			class:timerAnimating={timerIsRunning}
-			style={`--timer-progress: ${timerProgressPercent}%;`}
-			aria-label={`Time left ${timeLeft} seconds`}
+
+	{#if phase === 'reveal' && revealVerdictLabel}
+		<p
+			class="revealVerdict {revealVerdictType === 'correct'
+				? 'revealVerdictCorrect'
+				: revealVerdictType === 'wrong'
+					? 'revealVerdictWrong'
+					: 'revealVerdictNeutral'}"
 		>
-			<span class="timerValue">{timeLeft}</span>
+			{revealVerdictLabel}{revealVerdictType === 'correct' && questionPoints !== null
+				? `! +${questionPoints}`
+				: ''}
+		</p>
+	{:else}
+		<div class="timerRow" aria-label={`Time left ${timeLeft} seconds`}>
+			<span class="timerValue" class:timerLow={timeLeft <= 5}>{timeLeft}</span>
+			<div
+				class="timerBar"
+				class:timerAnimating={timerIsRunning}
+				style={`--timer-progress: ${timerProgressPercent}%;`}
+			></div>
 		</div>
-		<span class="status">{answeredCount} / {totalConnected} answered</span>
-	</div>
+	{/if}
+
+	<h1 class="questionText">{currentQuestion?.text}</h1>
+
 	<div class="choices">
-		{#each currentQuestion?.choices ?? [] as choice (choice)}
+		{#each currentQuestion?.choices ?? [] as choice, index (choice)}
 			<button
+				type="button"
 				class={choiceClass(choice)}
 				disabled={hasAnswered || phase === 'reveal'}
+				aria-pressed={selectedAnswer === choice}
 				onclick={() => onSelectAnswer?.(choice)}
 			>
-				{choice}
+				<span class="chip chip{index % 4}">{choiceLetters[index] ?? index + 1}</span>
+				<span class="choiceLabel">{choice}</span>
+				{#if revealAnswer && isCorrectChoice(choice)}
+					<span class="choiceTag">Correct</span>
+				{:else if selectedAnswer === choice}
+					<span class="choiceTag">Your answer</span>
+				{/if}
 			</button>
 		{/each}
 	</div>
-	{#if phase === 'question' && hasAnswered}
-		<p class="status statusSuccess">Locked in. Waiting on others...</p>
-	{/if}
-	{#if phase === 'reveal'}
-		<div class="layoutStack">
-			{#if revealVerdictLabel}
-				<p
-					class="revealVerdict {revealVerdictType === 'correct'
-						? 'revealVerdictCorrect'
-						: revealVerdictType === 'wrong'
-							? 'revealVerdictWrong'
-							: 'revealVerdictNeutral'}"
-				>
-					{revealVerdictLabel}
-				</p>
-			{/if}
-			<h3>Round results</h3>
-			<ul class="layoutStack">
+
+	<div class="qFoot">
+		<span class="answeredCount"><strong>{answeredCount} of {totalConnected}</strong> locked in</span
+		>
+		{#if phase === 'question' && hasAnswered}
+			<span class="status statusSuccess">Locked in · waiting on others</span>
+		{/if}
+	</div>
+
+	{#if phase === 'reveal' && revealResults.length > 0}
+		<section class="roundResults" aria-labelledby="round-results-h">
+			<h2 id="round-results-h">Round results</h2>
+			<ul>
 				{#each revealResults as result (result.userId)}
-					<li class="layoutRow">
-						<strong>{result.displayName}</strong>
-						<span class="status {result.answeredCorrectly ? 'statusSuccess' : ''}">
+					<li>
+						<span class="resultName">{result.displayName}</span>
+						<span class="resultPoints" class:resultCorrect={result.answeredCorrectly}>
 							{result.answeredCorrectly ? `+${result.pointsEarned}` : '0'}
 						</span>
-						<span class="muted">{result.score} pts</span>
+						<span class="resultTotal">{result.score} pts</span>
 					</li>
 				{/each}
 			</ul>
-		</div>
+		</section>
 	{/if}
 </section>
 
@@ -181,151 +216,298 @@
 
 	.questionPanel {
 		width: 100%;
-		max-width: 780px;
-		margin-inline: auto;
-	}
-
-	.questionText {
-		font-size: 1.2rem;
-		font-weight: 600;
-	}
-
-	.questionHeaderRow {
 		display: grid;
-		grid-template-columns: 1fr auto;
-		align-items: center;
+		gap: 2rem;
+	}
+
+	.qTop {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem 1.5rem;
+		align-items: flex-end;
+		justify-content: space-between;
+	}
+
+	.qProgress {
+		display: grid;
 		gap: 0.75rem;
 	}
 
-	.questionMeta {
-		display: grid;
-		justify-items: end;
-		gap: 0.35rem;
+	.roundTag {
+		color: var(--accentText);
 	}
 
-	.questionCategoryPill {
-		display: inline-flex;
+	.segments {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.segments span {
+		width: 36px;
+		height: 6px;
+		border-radius: 3px;
+		background: var(--line);
+	}
+
+	.segments span.done {
+		background: var(--marquee);
+	}
+
+	.segments span.current {
+		background: var(--text);
+	}
+
+	.qMeta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+	}
+
+	.qPill {
+		padding: 0.45rem 0.75rem;
+		border: 1px solid var(--lineStrong);
+		border-radius: var(--radiusSmall);
+		font-size: 0.8125rem;
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+
+	.qPillAccent {
+		background: var(--marquee);
+		border-color: var(--marquee);
+		color: var(--onAccent);
+	}
+
+	.timerRow {
+		display: flex;
 		align-items: center;
-		padding: 0.3rem 0.75rem;
-		border-radius: 999px;
-		background: var(--surfaceMutedColor);
-		border: 1px solid var(--borderColor);
-		font-size: 0.82rem;
-		font-weight: 600;
-		letter-spacing: 0.01em;
-		color: var(--textMutedColor);
-		white-space: nowrap;
-	}
-
-	.questionPointsLabel {
-		display: inline-flex;
-		align-items: center;
-		padding: 0.2rem 0.55rem;
-		border-radius: 999px;
-		font-size: 0.9rem;
-		font-weight: 800;
-		letter-spacing: 0.01em;
-		color: var(--primaryColor);
-		background: color-mix(in oklch, var(--primaryColor) 16%, var(--surfaceColor));
-		border: 1px solid color-mix(in oklch, var(--primaryColor) 45%, var(--borderColor));
-	}
-
-	.timerCircle {
-		--timer-progress: 100%;
-		position: relative;
-		display: grid;
-		place-items: center;
-		inline-size: 4.8rem;
-		block-size: 4.8rem;
-		border-radius: 50%;
-		background: conic-gradient(
-			from -90deg,
-			var(--primaryColor) 0 var(--timer-progress),
-			var(--borderColor) var(--timer-progress) 100%
-		);
-	}
-
-	.timerCircle.timerAnimating {
-		transition: --timer-progress 1s linear;
-	}
-
-	.timerCircle::before {
-		content: '';
-		position: absolute;
-		inset: 0.35rem;
-		border-radius: 50%;
-		background: var(--surfaceColor);
+		gap: 1.25rem;
 	}
 
 	.timerValue {
-		position: relative;
-		z-index: 1;
-		font-weight: 700;
+		font-family: var(--fontDisplay);
+		font-weight: 900;
+		font-size: 5rem;
+		line-height: 0.8;
+		min-width: 2ch;
 		font-variant-numeric: tabular-nums;
+		color: var(--text);
+	}
+
+	.timerValue.timerLow {
+		color: var(--flame);
+	}
+
+	.timerBar {
+		--timer-progress: 100%;
+		flex: 1;
+		height: 8px;
+		border-radius: 4px;
+		background: linear-gradient(
+			to right,
+			var(--flame) 0 var(--timer-progress),
+			var(--line) var(--timer-progress) 100%
+		);
+	}
+
+	.timerBar.timerAnimating {
+		transition: --timer-progress 1s linear;
+	}
+
+	.questionText {
+		font-family: var(--fontDisplay);
+		font-weight: 800;
+		text-transform: none;
+		font-size: clamp(2.5rem, 5vw, 4.75rem);
+		line-height: 1;
+		max-width: 1100px;
 	}
 
 	.choices {
 		display: grid;
-		gap: 0.6rem;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+		gap: 1rem;
 	}
 
 	.choice {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 1.25rem;
+		min-height: 96px;
+		padding: 1.25rem 1.5rem;
+		border-radius: var(--radius);
+		border: 2px solid var(--line);
+		background: var(--surface);
+		color: var(--text);
 		text-align: left;
-		padding: 0.8rem 1rem;
-		border-radius: 0.7rem;
-		border: 1px solid var(--borderColor);
-		background: var(--surfaceMutedColor);
-		transition:
-			background 160ms ease,
-			border-color 160ms ease;
+		text-transform: none;
+		letter-spacing: 0;
 	}
 
 	.choice:hover:not(:disabled) {
-		background: var(--primarySoftColor);
+		background: var(--surfaceHover);
+		border-color: var(--lineStrong);
+	}
+
+	.choice:disabled {
+		opacity: 1;
+		cursor: default;
+	}
+
+	.chip {
+		width: 52px;
+		height: 52px;
+		flex: none;
+		border-radius: 6px;
+		display: grid;
+		place-items: center;
+		font-family: var(--fontDisplay);
+		font-weight: 900;
+		font-size: 1.875rem;
+		color: var(--onAccent);
+	}
+
+	.chip0 {
+		background: var(--marquee);
+	}
+	.chip1 {
+		background: var(--flame);
+	}
+	.chip2 {
+		background: var(--cyan);
+	}
+	.chip3 {
+		background: var(--lilac);
+	}
+
+	.choiceLabel {
+		flex: 1;
+		font-size: 1.625rem;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+
+	.choiceTag {
+		font-size: 0.8125rem;
+		font-weight: 800;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
 	}
 
 	.choiceSelected {
-		background: var(--primarySoftColor);
-		border-color: var(--primaryColor);
+		background: var(--surfaceHover);
+		border-color: var(--text);
 	}
 
-	.choiceCorrect {
-		background: color-mix(in oklch, var(--successColor) 18%, var(--surfaceColor));
-		border-color: var(--successColor);
-		color: var(--textColor);
+	.choiceCorrect,
+	.choiceCorrect:disabled {
+		background: var(--success);
+		border-color: var(--success);
+		color: #0f0e13;
 	}
 
-	:global(html[data-theme='light']) .choiceCorrect {
-		background: color-mix(in oklch, var(--successColor) 28%, white);
-		border-color: color-mix(in oklch, var(--successColor) 70%, black);
+	.choiceCorrect .chip {
+		background: #0f0e13;
+		color: var(--success);
 	}
 
 	.choiceWrong {
-		background: color-mix(in oklch, var(--dangerColor) 18%, var(--surfaceColor));
-		border-color: var(--dangerColor);
-		color: var(--textColor);
+		border-color: var(--flame);
 	}
 
-	.choiceMuted {
-		opacity: 0.7;
+	.choiceMuted,
+	.choiceMuted:disabled {
+		opacity: 0.45;
+	}
+
+	.qFoot {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+		border-top: 1px solid var(--line);
+		padding-top: 1.5rem;
+	}
+
+	.answeredCount {
+		color: var(--textSoft);
+	}
+
+	.answeredCount strong {
+		color: var(--text);
 	}
 
 	.revealVerdict {
 		margin: 0;
-		font-size: clamp(1.6rem, 3vw, 2.2rem);
-		font-weight: 800;
-		letter-spacing: 0.01em;
+		font-family: var(--fontDisplay);
+		font-weight: 900;
+		font-size: clamp(3rem, 6vw, 4.5rem);
+		line-height: 0.9;
+		text-transform: uppercase;
 	}
 
 	.revealVerdictCorrect {
-		color: var(--successColor);
+		color: var(--successText);
 	}
 
 	.revealVerdictWrong {
-		color: var(--dangerColor);
+		color: var(--dangerText);
 	}
 
 	.revealVerdictNeutral {
-		color: var(--textMutedColor);
+		color: var(--muted);
+	}
+
+	.roundResults {
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.roundResults h2 {
+		font-size: 1.75rem;
+	}
+
+	.roundResults ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		gap: 0.6rem;
+	}
+
+	.roundResults li {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.85rem 1rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+	}
+
+	.resultName {
+		flex: 1;
+		font-weight: 700;
+	}
+
+	.resultPoints {
+		font-family: var(--fontDisplay);
+		font-weight: 900;
+		font-size: 1.5rem;
+		color: var(--muted);
+	}
+
+	.resultPoints.resultCorrect {
+		color: var(--successText);
+	}
+
+	.resultTotal {
+		font-size: 0.875rem;
+		color: var(--muted);
 	}
 </style>

@@ -16,8 +16,19 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.production
 !.env.test
 
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Open Trivia DB downloads (scripts/fetch-opentdb.mjs)
+.opentdb
+
+# Game server local secrets
+.dev.vars
+
+# Local scratch: redesign backups and the old PartyKit server state
+.redesign-backup
+.partykit

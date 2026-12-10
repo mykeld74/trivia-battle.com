@@ -1,61 +1,55 @@
 <script lang="ts">
-	type LeaderboardRow = {
-		user_id: string
-		display_name: string
-		games_played: number
-		total_score: number
-		questions_correct: number
-	}
+	import { resolve } from '$app/paths'
+	import LeaderboardTable from '$lib/components/LeaderboardTable.svelte'
+	import PeriodTabs from '$lib/components/PeriodTabs.svelte'
+	import { formatDate } from '$lib/leaderboard'
 
 	let { data } = $props()
 
-	function accuracy(row: LeaderboardRow): string {
-		const games = Number(row.games_played) || 0
-		const correct = Number(row.questions_correct) || 0
-		if (games === 0 || correct === 0) return '0%'
-		return `${Math.round((correct / (games * 10)) * 100)}%`
-	}
+	const orgSlug = $derived(data.org.slug)
+	const hrefFor = (key: string) =>
+		`${resolve('/(app)/orgs/[orgSlug]', { orgSlug })}?period=${encodeURIComponent(key)}`
 </script>
 
 <section class="page">
-	<div class="pageHeader">
-		<h1>{data.org.name}</h1>
-		<div class="layoutRow">
-			<a class="buttonGhost" href={`/orgs/${data.org.slug}/members`}>Manage members</a>
-			<a class="buttonPrimary" href={`/orgs/${data.org.slug}/games/new`}>Create game</a>
+	<header class="pageHeader">
+		<div>
+			<p class="eyebrow eyebrowAccent">Group</p>
+			<h1 class="display title">{data.org.name}</h1>
 		</div>
-	</div>
+		<div class="layoutRow">
+			{#if data.canManage}
+				<a class="buttonGhost" href={resolve('/(app)/orgs/[orgSlug]/scoreboard', { orgSlug })}
+					>Scoreboard admin</a
+				>
+			{/if}
+			<a class="buttonGhost" href={resolve('/(app)/orgs/[orgSlug]/members', { orgSlug })}>Members</a
+			>
+			{#if data.canManage}
+				<a class="buttonPrimary" href={resolve('/(app)/orgs/[orgSlug]/games/new', { orgSlug })}
+					>Set up a game</a
+				>
+			{/if}
+		</div>
+	</header>
 
 	<section class="card layoutStack">
-		<h2>Leaderboard</h2>
-		{#if data.leaderboard.length === 0}
-			<p class="muted">No scores yet. Play a game to populate the leaderboard.</p>
-		{:else}
-			<table>
-				<thead>
-					<tr>
-						<th>Rank</th>
-						<th>Name</th>
-						<th>Games</th>
-						<th>Total score</th>
-						<th>Correct</th>
-						<th>Accuracy</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.leaderboard as row, index (row.user_id)}
-						<tr class:me={row.user_id === data.currentUserId}>
-							<td>{index + 1}</td>
-							<td>{row.display_name}</td>
-							<td>{row.games_played}</td>
-							<td>{row.total_score}</td>
-							<td>{row.questions_correct}</td>
-							<td>{accuracy(row as LeaderboardRow)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
+		<div class="boardHead">
+			<div>
+				<h2 class="display boardTitle">{data.period.label}</h2>
+				<p class="muted">
+					{data.period.rangeLabel} · {data.gameCount}
+					{data.gameCount === 1 ? 'game' : 'games'}
+				</p>
+			</div>
+		</div>
+		<PeriodTabs
+			seasons={data.seasonPeriods}
+			presets={data.presetPeriods}
+			activeKey={data.period.key}
+			{hrefFor}
+		/>
+		<LeaderboardTable rows={data.leaderboard} currentUserId={data.currentUserId} />
 	</section>
 
 	<section class="card layoutStack">
@@ -66,9 +60,9 @@
 			<ul class="layoutStack">
 				{#each data.recentGames as game (game.id)}
 					<li class="layoutRow">
-						<span>{game.created_at}</span>
-						<span class="status">{game.category ?? 'Any'}</span>
-						<span class="muted">{game.player_count} players</span>
+						<span>{formatDate(game.created_at)}</span>
+						<span class="status">{game.category ?? 'Any category'}</span>
+						<span class="muted">{game.player_count} players · {game.status}</span>
 					</li>
 				{/each}
 			</ul>
@@ -77,8 +71,11 @@
 </section>
 
 <style>
-	.me {
-		font-weight: 700;
-		background: var(--primarySoftColor);
+	.title {
+		font-size: clamp(2.5rem, 6vw, 4.5rem);
+	}
+
+	.boardTitle {
+		font-size: clamp(1.75rem, 3.5vw, 2.5rem);
 	}
 </style>

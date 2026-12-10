@@ -134,11 +134,14 @@
 		await loadMembers()
 	}
 
-	async function setManager(memberId: string, makeManager: boolean) {
+	const roleLabels: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Player' }
+
+	async function setAdmin(memberId: string, makeAdmin: boolean) {
 		if (!isOwner) return
+		errorMessage = ''
 		const result = await authClient.organization.updateMemberRole({
 			memberId,
-			role: makeManager ? 'admin' : 'member'
+			role: makeAdmin ? 'admin' : 'member'
 		})
 		if (result.error) {
 			errorMessage = result.error.message ?? 'Could not update role'
@@ -159,21 +162,30 @@
 		<p class="muted">Manage members, approvals, and organization policies.</p>
 	</div>
 
-	<section class="card dashboardCard cardStateAddressed layoutStack">
+	<section class="card dashboardCard layoutStack">
 		<h2>Active members</h2>
+		{#if isOwner}
+			<p class="muted">
+				Make someone an admin so they can run things when you can't be there. Admins can take over
+				hosting a game when the host isn't in the lobby, reset scores and manage seasons on the
+				scoreboard, and approve or invite players. Only you can add or remove admins.
+			</p>
+		{/if}
 		<ul class="layoutStack">
 			{#each members as member (member.id)}
 				<li class="layoutRow">
 					<strong>{member.user?.name ?? member.user?.email ?? member.userId}</strong>
-					<span class="status">{member.role}</span>
+					<span class="status" class:statusSuccess={member.role !== 'member'}>
+						{roleLabels[member.role] ?? member.role}
+					</span>
 					{#if isOwner && member.role !== 'owner'}
 						{#if member.role === 'admin'}
-							<button class="buttonGhost" onclick={() => void setManager(member.id, false)}>
-								Remove manager
+							<button class="buttonGhost" onclick={() => void setAdmin(member.id, false)}>
+								Remove admin
 							</button>
 						{:else}
-							<button class="buttonPrimary" onclick={() => void setManager(member.id, true)}>
-								Make manager
+							<button class="buttonPrimary" onclick={() => void setAdmin(member.id, true)}>
+								Make admin
 							</button>
 						{/if}
 					{/if}
@@ -182,7 +194,7 @@
 		</ul>
 	</section>
 
-	<section class="card dashboardCard cardStatePending layoutStack">
+	<section class="card dashboardCard layoutStack">
 		<h2>Pending requests</h2>
 		{#if invitations.length === 0}
 			<p class="muted">No pending requests.</p>
@@ -205,7 +217,7 @@
 		{/if}
 	</section>
 
-	<section class="card dashboardCard cardStateAddressed layoutStack">
+	<section class="card dashboardCard layoutStack">
 		<h2>Invite by email</h2>
 		<form
 			class="layoutRow"
@@ -214,12 +226,7 @@
 				void sendInvite()
 			}}
 		>
-			<input
-				type="email"
-				bind:value={inviteEmail}
-				placeholder="teammate@example.com"
-				required
-			/>
+			<input type="email" bind:value={inviteEmail} placeholder="teammate@example.com" required />
 			<button class="buttonPrimary" type="submit" disabled={!canAdmin}>Invite</button>
 		</form>
 		{#if errorMessage}
@@ -227,7 +234,7 @@
 		{/if}
 	</section>
 
-	<section class="card dashboardCard cardStateAddressed layoutStack">
+	<section class="card dashboardCard layoutStack">
 		<h2>Domain auto-approval</h2>
 		<p class="muted">Owner can set domains that are auto-approved for pending requests.</p>
 		<form
@@ -243,11 +250,7 @@
 			</label>
 			<label class="layoutStack">
 				<span>Domains (comma separated)</span>
-				<input
-					bind:value={domainInput}
-					placeholder="example.com, school.edu"
-					disabled={!isOwner}
-				/>
+				<input bind:value={domainInput} placeholder="example.com, school.edu" disabled={!isOwner} />
 			</label>
 			<button class="buttonPrimary" type="submit" disabled={!isOwner}>
 				Save domain settings

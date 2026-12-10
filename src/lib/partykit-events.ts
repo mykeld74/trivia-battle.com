@@ -1,3 +1,29 @@
+/** Category and difficulties for one round. Null category or no difficulties means any. */
+export type RoundSetting = {
+	category: string | null
+	difficulties: string[]
+}
+
+export type RoundInfo = {
+	roundNumber: number
+	totalRounds: number
+	questionsPerRound: number
+}
+
+export type RoundStanding = {
+	userId: string
+	displayName: string
+	score: number
+	roundPoints: number
+}
+
+export type RoundBreak = RoundInfo & {
+	standings: RoundStanding[]
+	nextRound: RoundSetting & { roundNumber: number }
+	/** Epoch ms when the next round starts on its own. */
+	autoStartAt: number
+}
+
 export type QuestionPayload = {
 	id: string
 	text: string
@@ -28,7 +54,24 @@ export type RoomPlayerSummary = {
 	score: number
 }
 
-export type GamePhase = 'lobby' | 'question' | 'reveal' | 'finished'
+export type GamePhase = 'lobby' | 'question' | 'reveal' | 'break' | 'finished'
+
+/** The question on screen right now, so a player who reconnects can pick up where they were. */
+export type LiveQuestion = {
+	question: QuestionPayload
+	questionIndex: number
+	roundNumber: number
+	questionInRound: number
+	/** Server clock (epoch ms) when answers close. */
+	endsAt: number
+	timerSeconds: number
+	answeredCount: number
+	totalPlayers: number
+	/** This player's answer, if they already answered. */
+	yourAnswer: string | null
+}
+
+export type RevealResult = { correctAnswer: string; playerResults: PlayerResult[] }
 
 export type ServerEvent =
 	| {
@@ -39,7 +82,19 @@ export type ServerEvent =
 			totalQuestions: number
 			timerSeconds: number
 			youAreHost: boolean
+			/** Owners and admins of the group can take over hosting. */
+			youCanHost: boolean
 			players: RoomPlayerSummary[]
+			rounds: RoundInfo
+			roundBreak: RoundBreak | null
+			/** Present during the question and reveal phases. */
+			liveQuestion: LiveQuestion | null
+			/** Present during the reveal phase. */
+			reveal: RevealResult | null
+			/** Present once the game is over. */
+			leaderboard: LeaderResult[] | null
+			/** Server clock when this was sent, so clients can line their countdowns up with it. */
+			serverNow: number
 	  }
 	| { type: 'game:player-joined'; userId: string; displayName: string }
 	| { type: 'game:player-left'; userId: string }
@@ -52,20 +107,28 @@ export type ServerEvent =
 			questionIndex: number
 			totalQuestions: number
 			timerSeconds: number
+			roundNumber: number
+			/** 0-based position within the round */
+			questionInRound: number
+			/** Server clock (epoch ms) when answers close. */
+			endsAt: number
+			serverNow: number
 	  }
+	| ({ type: 'game:round-break'; serverNow: number } & RoundBreak)
 	| {
 			type: 'game:answer-received'
 			userId: string
 			answeredCount: number
 			totalPlayers: number
 	  }
-	| { type: 'game:reveal'; correctAnswer: string; playerResults: PlayerResult[] }
+	| ({ type: 'game:reveal' } & RevealResult)
 	| { type: 'game:finished'; leaderboard: LeaderResult[] }
 	| { type: 'game:player-kicked'; userId: string }
 	| { type: 'game:error'; message: string }
 
 export type ClientEvent =
-	| { type: 'player:join'; userId: string; displayName: string; token: string }
 	| { type: 'player:answer'; answer: string }
 	| { type: 'host:start' }
 	| { type: 'host:kick'; userId: string }
+	| { type: 'host:claim' }
+	| { type: 'host:next-round' }

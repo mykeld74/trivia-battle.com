@@ -2,7 +2,7 @@ import { db } from '$lib/db'
 import { env } from '$env/dynamic/private'
 import { gamePlayers, games } from '$lib/schema'
 import { getSessionUserByToken } from '$lib/server/session'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { json } from '@sveltejs/kit'
 import { z } from 'zod'
 import type { RequestHandler } from './$types'
@@ -38,16 +38,27 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Not invited to this game' }, { status: 403 })
 	}
 
+	const membership = await db.execute(sql`
+		SELECT role FROM member
+		WHERE organization_id = ${game.orgId} AND user_id = ${sessionUser.userId}
+		LIMIT 1
+	`)
+	const role = String(membership.rows[0]?.role ?? '')
+
 	return json({
 		userId: sessionUser.userId,
 		displayName: sessionUser.displayName,
 		isHost: game.hostUserId === sessionUser.userId,
+		canManage: role === 'owner' || role === 'admin',
 		game: {
 			id: game.id,
 			orgId: game.orgId,
 			hostUserId: game.hostUserId,
 			timerSeconds: game.timerSeconds,
 			totalQuestions: game.totalQuestions,
+			rounds: game.rounds,
+			questionsPerRound: game.questionsPerRound,
+			roundSettings: game.roundSettings ?? [],
 			status: game.status
 		}
 	})

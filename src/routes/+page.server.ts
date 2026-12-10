@@ -8,5 +8,5 @@ export const load: PageServerLoad = async ({ request }) => {
 		throw redirect(302, '/dashboard')
 	}
 
-	throw redirect(302, '/login')
+	return {}
 }

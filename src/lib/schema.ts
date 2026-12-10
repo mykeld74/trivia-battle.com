@@ -1,4 +1,15 @@
-import { boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import {
+	boolean,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	text,
+	timestamp,
+	unique,
+	uuid
+} from 'drizzle-orm/pg-core'
+import type { RoundSetting } from './partykit-events'
 
 export const questionsCache = pgTable('questions_cache', {
 	id: uuid('id').defaultRandom().primaryKey(),
@@ -29,6 +40,10 @@ export const games = pgTable('games', {
 	status: text('status').notNull().default('lobby'),
 	timerSeconds: integer('timer_seconds').notNull().default(10),
 	totalQuestions: integer('total_questions').notNull().default(10),
+	rounds: integer('rounds').notNull().default(1),
+	questionsPerRound: integer('questions_per_round').notNull().default(10),
+	/** One entry per round: { category, difficulty }; null means any. */
+	roundSettings: jsonb('round_settings').$type<RoundSetting[]>(),
 	category: text('category'),
 	difficulty: text('difficulty'),
 	partykitRoomId: text('partykit_room_id'),
@@ -44,6 +59,7 @@ export const gamePlayers = pgTable('game_players', {
 		.references(() => games.id),
 	userId: text('user_id').notNull(),
 	score: integer('score').notNull().default(0),
+	correctAnswers: integer('correct_answers'),
 	connectionStatus: text('connection_status').default('invited'),
 	joinedAt: timestamp('joined_at', { withTimezone: false }).defaultNow()
 })
@@ -76,6 +92,21 @@ export const leaderboardSnapshots = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow()
 	},
 	(table) => [unique().on(table.orgId, table.userId)]
+)
+
+export const seasons = pgTable(
+	'seasons',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		orgId: text('org_id').notNull(),
+		name: text('name').notNull(),
+		startsAt: timestamp('starts_at', { withTimezone: false }).notNull(),
+		endsAt: timestamp('ends_at', { withTimezone: false }),
+		isPublic: boolean('is_public').notNull().default(true),
+		createdBy: text('created_by'),
+		createdAt: timestamp('created_at', { withTimezone: false }).defaultNow()
+	},
+	(table) => [index('seasons_org_id_idx').on(table.orgId)]
 )
 
 export * from './auth-schema'

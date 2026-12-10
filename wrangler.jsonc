@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "trivia",
+	"name": "trivia-battle",
 	"compatibility_date": "2026-05-01",
 	"compatibility_flags": ["nodejs_als"],
 	"main": ".svelte-kit/cloudflare/_worker.js",
@@ -8,6 +8,14 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
+	// The trivia-battle.com zone must be on this Cloudflare account; deploying creates the DNS record.
+	"routes": [{ "pattern": "trivia-battle.com", "custom_domain": true }],
 	"workers_dev": true,
-	"preview_urls": true
+	"preview_urls": true,
+	"vars": {
+		"BETTER_AUTH_URL": "https://trivia-battle.com"
+	},
+	"observability": { "enabled": true }
+	// Secrets, set once with `pnpm exec wrangler secret put <NAME>`:
+	// DATABASE_URL, BETTER_AUTH_SECRET, PARTYKIT_INTERNAL_SECRET (same value as the game server's)
 }
