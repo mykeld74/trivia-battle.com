@@ -1,6 +1,8 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "trivia-battle-game",
+	// The Cloudflare account that holds the trivia-battle.com zone
+	"account_id": "7153dbac8aee7b3f7adb89f4a93f7959",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-05-01",
 	// One Durable Object per game. The binding name "Main" is what makes the URL /parties/main/<gameId>.

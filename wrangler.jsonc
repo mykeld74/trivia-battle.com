@@ -1,6 +1,8 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "trivia-battle",
+	// The Cloudflare account that holds the trivia-battle.com zone
+	"account_id": "7153dbac8aee7b3f7adb89f4a93f7959",
 	"compatibility_date": "2026-05-01",
 	"compatibility_flags": ["nodejs_als"],
 	"main": ".svelte-kit/cloudflare/_worker.js",
