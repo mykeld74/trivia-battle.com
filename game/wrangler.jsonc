@@ -1,0 +1,22 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "trivia-battle-game",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-05-01",
+	// One Durable Object per game. The binding name "Main" is what makes the URL /parties/main/<gameId>.
+	"durable_objects": {
+		"bindings": [{ "name": "Main", "class_name": "TriviaGame" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["TriviaGame"] }],
+	// Browsers connect to wss://game.trivia-battle.com; the website's PUBLIC_PARTYKIT_HOST points here.
+	"routes": [{ "pattern": "game.trivia-battle.com", "custom_domain": true }],
+	"vars": {
+		"APP_URL": "https://trivia-battle.com",
+		"MIN_PLAYERS": "2"
+	},
+	// To keep calls to the website inside Cloudflare instead of going over the internet, bind the
+	// website's Worker here once it is deployed:
+	// "services": [{ "binding": "APP", "service": "trivia-battle" }],
+	"observability": { "enabled": true }
+	// PARTYKIT_INTERNAL_SECRET is a secret: set it with `wrangler secret put PARTYKIT_INTERNAL_SECRET`
+}

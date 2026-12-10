@@ -1,0 +1,22 @@
+{
+	"name": "trivia-battle-game",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --port 1999",
+		"dev:local": "wrangler dev --port 1999 --var APP_URL:${SVELTEKIT_INTERNAL_URL:-http://localhost:5173} --var MIN_PLAYERS:1 --var PARTYKIT_INTERNAL_SECRET:${PARTYKIT_INTERNAL_SECRET}",
+		"deploy": "wrangler deploy",
+		"types": "wrangler types",
+		"check": "tsc --noEmit",
+		"test:multiplayer": "node test/multiplayer.mjs"
+	},
+	"dependencies": {
+		"partyserver": "^0.5.10"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^4.20260501.1",
+		"partysocket": "^1.1.18",
+		"typescript": "^6.0.2",
+		"wrangler": "^4.81.0"
+	}
+}

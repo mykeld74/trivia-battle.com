@@ -11,9 +11,10 @@ export const load: PageServerLoad = async ({ request }) => {
 	}
 
 	const stats = await db.execute(sql`
-		SELECT ls.org_id, o.name AS org_name, ls.games_played, ls.total_score, ls.questions_correct
+		SELECT ls.org_id, o.name AS org_name, o.slug AS org_slug, ls.games_played, ls.total_score, ls.questions_correct, m.role
 		FROM leaderboard_snapshots ls
 		INNER JOIN organization o ON o.id = ls.org_id
+		INNER JOIN member m ON m.organization_id = o.id AND m.user_id = ls.user_id
 		WHERE ls.user_id = ${session.user.id}
 		ORDER BY ls.total_score DESC
 	`)

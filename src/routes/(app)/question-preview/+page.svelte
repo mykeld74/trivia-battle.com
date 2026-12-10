@@ -18,16 +18,14 @@
 			displayName: 'Host',
 			answeredCorrectly: true,
 			pointsEarned: 7,
-			score: 3,
-			answer: 'Saturn'
+			score: 3
 		},
 		{
 			userId: '2',
 			displayName: 'Player 2',
 			answeredCorrectly: false,
 			pointsEarned: 0,
-			score: 1,
-			answer: 'Jupiter'
+			score: 1
 		}
 	]
 
@@ -101,7 +99,9 @@
 			</button>
 		</div>
 		<div class="modeActions">
-			<button class="buttonGhost" type="button" onclick={resetPreviewTimer}>Restart countdown</button>
+			<button class="buttonGhost" type="button" onclick={resetPreviewTimer}
+				>Restart countdown</button
+			>
 		</div>
 	</section>
 
@@ -110,7 +110,9 @@
 		questionIndex={0}
 		totalQuestions={10}
 		{questionDurationSeconds}
-		timerIsRunning={previewMode === 'question' && timeLeft > 0 && timeLeft < questionDurationSeconds}
+		timerIsRunning={previewMode === 'question' &&
+			timeLeft > 0 &&
+			timeLeft < questionDurationSeconds}
 		questionCategory="Science & Nature"
 		questionDifficulty="medium"
 		{currentQuestion}

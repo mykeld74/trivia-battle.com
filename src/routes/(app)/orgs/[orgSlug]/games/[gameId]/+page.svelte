@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { resolve } from '$app/paths'
 	import { onMount, untrack } from 'svelte'
 	import PartySocket from 'partysocket'
 	import { PUBLIC_PARTYKIT_HOST } from '$env/static/public'
 	import { authClient } from '$lib/auth-client'
 	import QuestionPanel from '$lib/components/QuestionPanel.svelte'
+	import RoundBreakView from '$lib/components/RoundBreak.svelte'
+	import { roundSettingLabel } from '$lib/game-setup'
 	import type {
 		ClientEvent,
 		GamePhase,
@@ -11,6 +14,8 @@
 		PlayerResult,
 		QuestionPayload,
 		RoomPlayerSummary,
+		RoundBreak,
+		RoundSetting,
 		ServerEvent
 	} from '$lib/partykit-events'
 
@@ -22,10 +27,9 @@
 	let players = $state<RoomPlayerSummary[]>([])
 	let hostUserId = $state(untrack(() => data.game.hostUserId))
 	let currentQuestion = $state<QuestionPayload | null>(null)
-	let questionIndex = $state(0)
 	let totalQuestions = $state(untrack(() => data.game.totalQuestions ?? 0))
 	let timeLeft = $state(0)
-let questionDurationSeconds = $state(0)
+	let questionDurationSeconds = $state(0)
 	let selectedAnswer = $state<string | null>(null)
 	let hasAnswered = $state(false)
 	let leaderboard = $state<LeaderResult[]>([])
@@ -34,21 +38,70 @@ let questionDurationSeconds = $state(0)
 	let revealResults = $state<PlayerResult[]>([])
 	let connectionError = $state('')
 	let socket = $state<PartySocket | null>(null)
+	let roundNumber = $state(1)
+	let questionInRound = $state(0)
+	let roundBreak = $state<RoundBreak | null>(null)
+	/** When answers close, on this browser's clock. */
+	let questionEndsAt = $state(0)
+	/** Server clock minus this browser's clock, so every player counts down to the same moment. */
+	let clockOffset = 0
+	let connectionLost = $state(false)
+
+	function syncClock(serverNow: number) {
+		clockOffset = serverNow - Date.now()
+	}
+
+	const toLocalTime = (serverTime: number) => serverTime - clockOffset
+
+	function updateTimeLeft() {
+		timeLeft =
+			phase === 'question' ? Math.max(0, Math.ceil((questionEndsAt - Date.now()) / 1000)) : 0
+	}
+
+	function localRoundBreak(details: RoundBreak): RoundBreak {
+		return { ...details, autoStartAt: toLocalTime(details.autoStartAt) }
+	}
+
+	const totalRounds = $derived(Math.max(1, data.game.rounds ?? 1))
+	const questionsPerRound = $derived(data.game.questionsPerRound ?? totalQuestions)
+	const roundSettings = $derived(
+		(data.game.roundSettings as RoundSetting[] | null) ?? [
+			{
+				category: data.game.category,
+				difficulties: data.game.difficulty ? [data.game.difficulty] : []
+			}
+		]
+	)
 
 	const isHost = $derived(hostUserId === data.currentUser.id)
+	const hostPlayer = $derived(players.find((player) => player.userId === hostUserId))
+	const hostIsAway = $derived(!hostPlayer?.connected)
+	// Owners and admins can step in when the host never showed up or has dropped.
+	const canTakeOver = $derived(data.canManage && !isHost && hostIsAway && phase !== 'finished')
 	const totalConnected = $derived(players.filter((player) => player.connected).length)
-	const lobbyTitle = $derived(isHost ? 'You are hosting this game' : 'Waiting on host')
 	const leaderboardDate = $derived(
 		new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
 			new Date()
 		)
 	)
 
-	function getRankIcon(index: number): string {
-		if (index === 0) return '🏆'
-		if (index === 1) return '🥈'
-		if (index === 2) return '🥉'
-		return `${index + 1}`
+	const podium = $derived(
+		[
+			{ row: leaderboard[1], place: 2 },
+			{ row: leaderboard[0], place: 1 },
+			{ row: leaderboard[2], place: 3 }
+		].filter((spot): spot is { row: LeaderResult; place: number } => Boolean(spot.row))
+	)
+
+	function initialsFor(name: string): string {
+		return (
+			name
+				.split(/[\s@.]+/)
+				.filter(Boolean)
+				.slice(0, 2)
+				.map((part) => part[0]?.toUpperCase() ?? '')
+				.join('') || '?'
+		)
 	}
 
 	function getAccuracyPercent(row: LeaderResult): string {
@@ -79,21 +132,46 @@ let questionDurationSeconds = $state(0)
 				}
 			]
 		} else {
-			players = players.map((player, idx) =>
-				idx === index ? { ...player, ...partial } : player
-			)
+			players = players.map((player, idx) => (idx === index ? { ...player, ...partial } : player))
 		}
 	}
 
 	function handleEvent(payload: ServerEvent) {
 		switch (payload.type) {
-			case 'game:state':
+			case 'game:state': {
+				// Sent on every (re)connect: put the screen exactly where the game is.
+				syncClock(payload.serverNow)
 				phase = payload.phase
 				hostUserId = payload.hostUserId
-				questionIndex = payload.currentQuestionIndex
 				totalQuestions = payload.totalQuestions || totalQuestions
 				players = payload.players
+				roundNumber = payload.rounds.roundNumber
+				questionInRound = payload.currentQuestionIndex % payload.rounds.questionsPerRound
+				roundBreak = payload.roundBreak ? localRoundBreak(payload.roundBreak) : null
+				const live = payload.liveQuestion
+				if (live) {
+					currentQuestion = live.question
+					roundNumber = live.roundNumber
+					questionInRound = live.questionInRound
+					questionDurationSeconds = live.timerSeconds
+					questionEndsAt = toLocalTime(live.endsAt)
+					answeredCount = live.answeredCount
+					selectedAnswer = live.yourAnswer
+					hasAnswered = live.yourAnswer !== null
+				}
+				revealAnswer = payload.reveal?.correctAnswer ?? null
+				revealResults = payload.reveal?.playerResults ?? []
+				if (payload.leaderboard) leaderboard = payload.leaderboard
+				updateTimeLeft()
 				return
+			}
+			case 'game:round-break': {
+				const { type: _type, serverNow, ...details } = payload
+				syncClock(serverNow)
+				phase = 'break'
+				roundBreak = localRoundBreak(details)
+				return
+			}
 			case 'game:player-joined':
 				upsertPlayer(payload.userId, { displayName: payload.displayName, connected: true })
 				return
@@ -115,27 +193,32 @@ let questionDurationSeconds = $state(0)
 			case 'game:question-start':
 				phase = 'question'
 				currentQuestion = payload.question
-				questionIndex = payload.questionIndex
 				totalQuestions = payload.totalQuestions
+				roundNumber = payload.roundNumber
+				questionInRound = payload.questionInRound
+				roundBreak = null
 				questionDurationSeconds = payload.timerSeconds
+				syncClock(payload.serverNow)
+				questionEndsAt = toLocalTime(payload.endsAt)
 				selectedAnswer = null
 				hasAnswered = false
 				answeredCount = 0
 				revealAnswer = null
 				revealResults = []
-				timeLeft = payload.timerSeconds
+				updateTimeLeft()
 				return
 			case 'game:answer-received':
 				answeredCount = payload.answeredCount
 				if (payload.answeredCount >= payload.totalPlayers) {
-					timeLeft = 0
+					questionEndsAt = Date.now() // everyone's in: the reveal is on its way
+					updateTimeLeft()
 				}
 				return
 			case 'game:reveal':
 				phase = 'reveal'
 				revealAnswer = payload.correctAnswer
 				revealResults = payload.playerResults
-				timeLeft = 0
+				updateTimeLeft()
 				return
 			case 'game:finished':
 				phase = 'finished'
@@ -156,7 +239,7 @@ let questionDurationSeconds = $state(0)
 		}
 
 		if (!PUBLIC_PARTYKIT_HOST) {
-			connectionError = 'PartyKit host is not configured'
+			connectionError = 'The game server address (PUBLIC_PARTYKIT_HOST) is not configured'
 			return
 		}
 
@@ -175,16 +258,20 @@ let questionDurationSeconds = $state(0)
 			}
 		})
 
-		socket.addEventListener('error', () => {
-			connectionError =
-				'Cannot connect to the game server. In a second terminal run: pnpm dev:party (or pnpm dev:all to start both).'
+		// Dropped connections reconnect on their own; the server then sends the current state.
+		socket.addEventListener('open', () => {
+			connectionLost = false
 		})
 
 		socket.addEventListener('close', (event) => {
-			if (!event.wasClean && !connectionError) {
+			if (event.code === 4001 || event.code === 4003) {
+				// Refused by the server (not in this game, or removed by the host): don't retry.
 				connectionError =
-					'Game server disconnected. Run `pnpm dev:party` and ensure PUBLIC_PARTYKIT_HOST=127.0.0.1:1999 in .env.'
+					event.code === 4003 ? 'The host removed you from this game.' : "You're not in this game."
+				socket?.close()
+				return
 			}
+			connectionLost = true
 		})
 	}
 
@@ -197,10 +284,8 @@ let questionDurationSeconds = $state(0)
 
 	onMount(() => {
 		void connect()
-		const timerHandle = setInterval(() => {
-			if (phase !== 'question' || timeLeft <= 0) return
-			timeLeft = Math.max(0, timeLeft - 1)
-		}, 1000)
+		// Count down to the server's closing time rather than ticking a local counter.
+		const timerHandle = setInterval(updateTimeLeft, 250)
 
 		return () => {
 			socket?.close()
@@ -209,54 +294,139 @@ let questionDurationSeconds = $state(0)
 	})
 </script>
 
-<section class="page">
-	<header class="pageHeader">
-		<h1>Game Room</h1>
-		<p class="muted">Phase: {phase} | {totalConnected} connected</p>
-	</header>
+<svelte:head>
+	<title>Game room · {data.org.name} · Trivia Battle</title>
+</svelte:head>
+
+<section class="gamePage">
+	<div class="gameBar">
+		<a class="backLink" href={resolve('/(app)/orgs/[orgSlug]', { orgSlug: data.org.slug })}
+			>← {data.org.name}</a
+		>
+		<span class="connection" class:offline={!!connectionError || connectionLost}>
+			<span class="dot" aria-hidden="true"></span>
+			{connectionError
+				? 'Connection problem'
+				: connectionLost
+					? 'Reconnecting…'
+					: `${totalConnected} connected`}
+		</span>
+	</div>
 
 	{#if connectionError}
-		<p class="status buttonDanger">{connectionError}</p>
+		<p class="status buttonDanger" role="alert">{connectionError}</p>
 	{/if}
 
 	{#if phase === 'lobby'}
-		<section class="card layoutStack">
-			<h2>Lobby</h2>
-			<p class="muted">{lobbyTitle}</p>
-			<ul class="layoutStack">
-				{#each players as player (player.userId)}
-					<li class="layoutRow">
-						<span>{player.displayName}</span>
-						<span class="status">{player.connected ? 'online' : 'offline'}</span>
-						{#if player.userId === hostUserId}
-							<span class="status statusSuccess">host</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if isHost}
-				<button
-					class="buttonPrimary"
-					disabled={totalConnected < MIN_PLAYERS_TO_START}
-					onclick={() => sendEvent({ type: 'host:start' })}
-				>
-					Start game
-				</button>
-				{#if totalConnected < MIN_PLAYERS_TO_START}
-					<p class="muted">
-						Need at least {MIN_PLAYERS_TO_START} connected player{MIN_PLAYERS_TO_START === 1 ? '' : 's'}
-						to start.
-					</p>
-				{/if}
-			{:else}
-				<p class="muted">Waiting for the host to start...</p>
-			{/if}
-		</section>
+		<div class="lobby">
+			<section class="lobbyIntro">
+				<div class="eyebrowRow">
+					<div class="bulbs" aria-hidden="true">
+						<span></span><span></span><span></span><span></span><span></span>
+					</div>
+					<span class="eyebrow eyebrowAccent"
+						>Lobby · {isHost ? "You're hosting" : 'Waiting on host'}</span
+					>
+				</div>
+				<h1 class="display lobbyTitle">
+					{#if isHost}Waiting<br />for the<br />crowd{:else}Get<br />ready<br />to play{/if}
+				</h1>
+				<p class="lede">
+					{isHost
+						? "Players open this game from the group page. Start whenever everyone's in."
+						: 'The host will start the game when everyone has joined. Questions appear here automatically.'}
+				</p>
+				<dl class="settings">
+					<div>
+						<dt>Rounds</dt>
+						<dd>{totalRounds}</dd>
+					</div>
+					<div>
+						<dt>Per round</dt>
+						<dd>{questionsPerRound} questions</dd>
+					</div>
+					<div>
+						<dt>Per question</dt>
+						<dd>{data.game.timerSeconds} sec</dd>
+					</div>
+				</dl>
+				<ol class="lineup" aria-label="Rounds">
+					{#each roundSettings.slice(0, totalRounds) as setting, index (index)}
+						<li>
+							<span class="lineupNumber">R{index + 1}</span>
+							<span>{roundSettingLabel(setting)}</span>
+						</li>
+					{/each}
+				</ol>
+			</section>
+
+			<section class="playersPanel" aria-labelledby="players-h">
+				<div class="panelHead">
+					<h2 id="players-h">Players</h2>
+					<span class="muted"
+						><strong class="countBig">{totalConnected}</strong> of {players.length} connected</span
+					>
+				</div>
+
+				<ul class="playerGrid">
+					{#each players as player, index (player.userId)}
+						<li
+							class="player"
+							class:isHost={player.userId === hostUserId}
+							class:isOffline={!player.connected}
+						>
+							<span class="avatar avatar{index % 4}" aria-hidden="true"
+								>{initialsFor(player.displayName)}</span
+							>
+							<span class="playerMeta">
+								<span class="playerName">{player.displayName}</span>
+								<span class="playerState">
+									{player.userId === hostUserId ? 'Host' : player.connected ? 'Ready' : 'Offline'}
+								</span>
+							</span>
+						</li>
+					{/each}
+				</ul>
+
+				<div class="panelFoot">
+					{#if isHost}
+						<span class="muted">
+							{totalConnected < MIN_PLAYERS_TO_START
+								? `Need at least ${MIN_PLAYERS_TO_START} connected player${MIN_PLAYERS_TO_START === 1 ? '' : 's'} to start.`
+								: 'Everyone connected is ready to play.'}
+						</span>
+						<button
+							class="buttonPrimary startButton"
+							disabled={totalConnected < MIN_PLAYERS_TO_START}
+							onclick={() => sendEvent({ type: 'host:start' })}
+						>
+							Start game
+						</button>
+					{:else if canTakeOver}
+						<span class="muted">The host isn't here. As a group admin you can run this game.</span>
+						<button class="buttonPrimary" onclick={() => sendEvent({ type: 'host:claim' })}>
+							Take over hosting
+						</button>
+					{:else}
+						<span class="muted">Waiting for the host to start…</span>
+					{/if}
+				</div>
+			</section>
+		</div>
+	{:else if phase === 'break' && roundBreak}
+		<RoundBreakView
+			{roundBreak}
+			currentUserId={data.currentUser.id}
+			{isHost}
+			onNextRound={() => sendEvent({ type: 'host:next-round' })}
+		/>
 	{:else if phase === 'question' || phase === 'reveal'}
 		<QuestionPanel
 			{phase}
-			{questionIndex}
-			{totalQuestions}
+			questionIndex={questionInRound}
+			totalQuestions={questionsPerRound}
+			{roundNumber}
+			{totalRounds}
 			{questionDurationSeconds}
 			timerIsRunning={phase === 'question' && timeLeft > 0 && timeLeft < questionDurationSeconds}
 			questionCategory={currentQuestion?.category ?? data.game.category}
@@ -272,111 +442,470 @@ let questionDurationSeconds = $state(0)
 			onSelectAnswer={selectAnswer}
 		/>
 	{:else}
-		<section class="leaderboardScreen">
-			<a class="leaderboardBackLink" href={`/orgs/${data.org.slug}`}>← Back</a>
-			<h2 class="leaderboardTitle">🏆 Leaderboard</h2>
-			<ol class="leaderboardList">
-				{#each leaderboard as row, index (row.userId)}
-					<li class="leaderboardRow">
-						<div class="leaderboardRowLeft">
-							<span class="leaderboardRankIcon">{getRankIcon(index)}</span>
-							<div class="leaderboardMeta">
-								<strong>{row.displayName}</strong>
-								<span class="muted">{getCategoryLabel()} • {leaderboardDate}</span>
+		<div class="results">
+			<section class="resultsHero">
+				<div class="eyebrowRow">
+					<div class="bulbs" aria-hidden="true">
+						<span></span><span></span><span></span><span></span><span></span>
+					</div>
+					<span class="eyebrow eyebrowAccent"
+						>Final scores · {getCategoryLabel()} · {leaderboardDate}</span
+					>
+				</div>
+				{#if leaderboard.length > 0}
+					<h1 class="display resultsTitle">
+						{leaderboard[0].displayName}<br /><span class="accent">takes it</span>
+					</h1>
+					<div class="podium">
+						{#each podium as spot (spot.row.userId)}
+							<div class="podiumSpot">
+								<span class="podiumName">{spot.row.displayName}</span>
+								<div class="podiumBlock podium{spot.place}">
+									<span class="podiumPlace">{spot.place}</span>
+									<span class="podiumScore">{spot.row.score} pts</span>
+								</div>
 							</div>
-						</div>
-						<span class="leaderboardPercent">{getAccuracyPercent(row)}</span>
-					</li>
-				{/each}
-			</ol>
-		</section>
+						{/each}
+					</div>
+				{:else}
+					<h1 class="display resultsTitle">Game<br /><span class="accent">over</span></h1>
+				{/if}
+			</section>
+
+			<section class="scoreboard" aria-labelledby="scoreboard-h">
+				<h2 id="scoreboard-h">Scoreboard</h2>
+				<div class="tableWrap">
+					<table>
+						<thead>
+							<tr>
+								<th scope="col">#</th>
+								<th scope="col">Player</th>
+								<th scope="col" class="num">Correct</th>
+								<th scope="col" class="num">Score</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each leaderboard as row, index (row.userId)}
+								<tr class:winner={index === 0} class:me={row.userId === data.currentUser.id}>
+									<td>{index + 1}</td>
+									<td class="playerCell">
+										{row.displayName}
+										{#if row.userId === data.currentUser.id}<span class="you">(you)</span>{/if}
+									</td>
+									<td class="num muted"
+										>{row.correctAnswers} / {totalQuestions} · {getAccuracyPercent(row)}</td
+									>
+									<td class="num scoreCell">{row.score}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<div class="resultsActions">
+					{#if data.canManage}
+						<a
+							class="buttonPrimary"
+							href={resolve('/(app)/orgs/[orgSlug]/games/new', { orgSlug: data.org.slug })}
+							>Play again</a
+						>
+					{/if}
+					<a class="buttonGhost" href={resolve('/(app)/orgs/[orgSlug]', { orgSlug: data.org.slug })}
+						>Back to group</a
+					>
+				</div>
+			</section>
+		</div>
 	{/if}
 </section>
 
 <style>
-	.leaderboardScreen {
-		background:
-			radial-gradient(circle at top center, rgba(56, 116, 224, 0.22), transparent 52%),
-			linear-gradient(180deg, #09132f 0%, #060f27 100%);
-		border: 1px solid rgba(83, 112, 168, 0.55);
-		border-radius: 1rem;
-		padding: 1.5rem;
+	.gamePage {
+		max-width: 1280px;
+		margin: 0 auto;
+		padding: 2rem 2rem 4rem;
 		display: grid;
+		gap: 2rem;
+	}
+
+	.gameBar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.backLink {
+		font-weight: 600;
+		color: var(--textSoft);
+	}
+
+	.connection {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--successText);
+	}
+
+	.connection .dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+
+	.connection.offline {
+		color: var(--dangerText);
+	}
+
+	.eyebrowRow {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.9rem;
+	}
+
+	.lede {
+		font-size: 1.125rem;
+		line-height: 1.55;
+		color: var(--textSoft);
+		max-width: 440px;
+	}
+
+	/* Lobby */
+	.lobby {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 3rem;
+		align-items: flex-start;
+	}
+
+	.lobbyIntro {
+		flex: 1 1 400px;
+		min-width: 0;
+		display: grid;
+		gap: 1.75rem;
+	}
+
+	.lobbyTitle {
+		font-size: clamp(4rem, 7vw, 6rem);
+	}
+
+	.settings {
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1px;
+		background: var(--line);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		overflow: hidden;
+	}
+
+	.settings div {
+		background: var(--surface);
+		padding: 1.1rem 1.25rem;
+	}
+
+	.settings dt {
+		font-size: 0.75rem;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+
+	.settings dd {
+		margin: 0.35rem 0 0;
+		font-family: var(--fontDisplay);
+		font-weight: 800;
+		font-size: 1.75rem;
+		text-transform: uppercase;
+	}
+
+	.playersPanel {
+		flex: 1.4 1 520px;
+		min-width: 0;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		padding: 1.75rem;
+		display: grid;
+		gap: 1.35rem;
+	}
+
+	.panelHead {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
 		gap: 1rem;
 	}
 
-	.leaderboardBackLink {
-		color: #94a8d6;
-		text-decoration: none;
-		font-weight: 600;
-		width: fit-content;
+	.countBig {
+		color: var(--text);
+		font-size: 1.25rem;
 	}
 
-	.leaderboardBackLink:hover {
-		color: #c0d0f2;
-	}
-
-	.leaderboardTitle {
-		margin: 0;
-		font-size: clamp(1.6rem, 2vw, 2.2rem);
-		color: #f4f7ff;
-	}
-
-	.leaderboardList {
+	.playerGrid {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 0.8rem;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 0.75rem;
 	}
 
-	.leaderboardRow {
-		background: rgba(21, 37, 68, 0.9);
-		border: 1px solid rgba(118, 145, 192, 0.35);
-		border-radius: 0.8rem;
-		padding: 1rem 1.1rem;
-		display: grid;
-		grid-template-columns: 1fr auto;
+	.player {
+		display: flex;
 		align-items: center;
-		gap: 0.8rem;
+		gap: 0.75rem;
+		padding: 0.875rem;
+		background: var(--surfaceHover);
+		border: 1px solid transparent;
+		border-radius: var(--radius);
 	}
 
-	.leaderboardRowLeft {
+	.player.isHost {
+		border-color: var(--marquee);
+	}
+
+	.player.isOffline {
+		background: transparent;
+		border: 1px dashed var(--lineStrong);
+		color: var(--muted);
+	}
+
+	.player.isOffline .avatar {
+		background: transparent;
+		border: 2px solid var(--lineStrong);
+		color: var(--muted);
+	}
+
+	.avatar {
+		width: 44px;
+		height: 44px;
+		flex: none;
+		border-radius: 50%;
 		display: grid;
-		grid-template-columns: auto 1fr;
-		align-items: center;
-		gap: 0.85rem;
+		place-items: center;
+		font-weight: 800;
+		color: var(--onAccent);
+	}
+
+	.avatar0 {
+		background: var(--marquee);
+	}
+	.avatar1 {
+		background: var(--flame);
+	}
+	.avatar2 {
+		background: var(--cyan);
+	}
+	.avatar3 {
+		background: var(--lilac);
+	}
+
+	.playerMeta {
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
 	}
 
-	.leaderboardRankIcon {
-		font-size: 1.4rem;
+	.playerName {
 		font-weight: 700;
-		min-width: 1.75rem;
-		color: #f8d35d;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.playerState {
+		font-size: 0.8125rem;
+		color: var(--successText);
+	}
+
+	.player.isHost .playerState {
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--accentText);
+	}
+
+	.player.isOffline .playerState {
+		color: var(--muted);
+	}
+
+	.panelFoot {
+		border-top: 1px solid var(--line);
+		padding-top: 1.35rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.startButton {
+		min-height: 56px;
+		padding: 1rem 2.1rem;
+		font-size: 1.125rem;
+	}
+
+	/* Results */
+	.results {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 3.5rem;
+		align-items: flex-end;
+	}
+
+	.resultsHero {
+		flex: 1 1 500px;
+		min-width: 0;
+		display: grid;
+		gap: 2rem;
+	}
+
+	.resultsTitle {
+		font-size: clamp(4rem, 7.5vw, 6.5rem);
+		overflow-wrap: anywhere;
+	}
+
+	.podium {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.75rem;
+		align-items: end;
+	}
+
+	.podiumSpot {
+		display: grid;
+		gap: 0.6rem;
 		text-align: center;
 	}
 
-	.leaderboardMeta {
-		display: grid;
-		gap: 0.15rem;
-	}
-
-	.leaderboardMeta strong {
-		font-size: 1.1rem;
-		color: #f6f8ff;
-	}
-
-	.leaderboardMeta .muted {
-		color: #a8b6da;
-		font-size: 0.98rem;
-	}
-
-	.leaderboardPercent {
-		color: #eaf0ff;
-		font-size: clamp(1.5rem, 2vw, 2rem);
+	.podiumName {
 		font-weight: 700;
-		letter-spacing: 0.02em;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.podiumBlock {
+		border-radius: 4px 4px 0 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 0.25rem;
+		background: var(--surfaceHover);
+		color: var(--textSoft);
+	}
+
+	.podium1 {
+		height: 210px;
+		background: var(--marquee);
+		color: var(--onAccent);
+		font-weight: 700;
+	}
+
+	.podium2 {
+		height: 150px;
+		background: var(--surfaceRaised);
+		color: var(--text);
+	}
+
+	.podium3 {
+		height: 110px;
+		background: color-mix(in srgb, var(--flame) 18%, var(--surfaceHover));
+		color: var(--text);
+	}
+
+	.podiumPlace {
+		font-family: var(--fontDisplay);
+		font-weight: 900;
+		font-size: 3.5rem;
+		line-height: 1;
+		color: inherit;
+	}
+
+	.podium1 .podiumPlace {
+		font-size: 4.5rem;
+	}
+
+	.podiumScore {
+		font-size: 0.9375rem;
+	}
+
+	.scoreboard {
+		flex: 1 1 460px;
+		min-width: 0;
+		display: grid;
+		gap: 1rem;
+	}
+
+	.tableWrap {
+		overflow-x: auto;
+	}
+
+	.num {
+		text-align: right;
+	}
+
+	tr.winner {
+		background: var(--surface);
+	}
+
+	tr.winner td:first-child {
+		color: var(--accentText);
+	}
+
+	.playerCell,
+	.scoreCell {
+		font-weight: 700;
+	}
+
+	.you {
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: var(--accentText);
+		margin-left: 0.25rem;
+	}
+
+	.resultsActions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+
+	@media (max-width: 760px) {
+		.gamePage {
+			padding: 1.25rem 1.25rem 3rem;
+		}
+	}
+
+	.lineup {
+		display: grid;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.lineup li {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		font-weight: 600;
+		color: var(--textSoft);
+	}
+
+	.lineupNumber {
+		min-width: 2.5rem;
+		font-family: var(--fontDisplay);
+		font-size: 1.25rem;
+		font-weight: 900;
+		color: var(--accentText);
 	}
 </style>
-

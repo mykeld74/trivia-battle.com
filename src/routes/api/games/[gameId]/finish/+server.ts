@@ -1,7 +1,7 @@
 import { db } from '$lib/db'
 import { env } from '$env/dynamic/private'
 import { gamePlayers, games, leaderboardSnapshots } from '$lib/schema'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { json } from '@sveltejs/kit'
 import { z } from 'zod'
 import type { RequestHandler } from './$types'
@@ -34,15 +34,24 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Game not found' }, { status: 404 })
 	}
 
-	if (game.status === 'finished') {
-		return json({ ok: true, alreadyFinished: true })
-	}
+	// The game server retries until this succeeds, so it must be safe to call twice: claiming the
+	// game (lobby/active -> finished) inside the transaction means only one call ever adds scores.
+	const recorded = await db.transaction(async (tx) => {
+		const claimed = await tx
+			.update(games)
+			.set({ status: 'finished', endedAt: new Date() })
+			.where(and(eq(games.id, params.gameId), ne(games.status, 'finished')))
+			.returning({ id: games.id })
+		if (claimed.length === 0) return false
 
-	await db.transaction(async (tx) => {
 		for (const player of parsed.data.players) {
 			await tx
 				.update(gamePlayers)
-				.set({ score: player.score, connectionStatus: 'disconnected' })
+				.set({
+					score: player.score,
+					correctAnswers: player.correctAnswers,
+					connectionStatus: 'disconnected'
+				})
 				.where(and(eq(gamePlayers.gameId, params.gameId), eq(gamePlayers.userId, player.userId)))
 
 			await tx
@@ -66,12 +75,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 					}
 				})
 		}
-
-		await tx
-			.update(games)
-			.set({ status: 'finished', endedAt: new Date() })
-			.where(eq(games.id, params.gameId))
+		return true
 	})
 
-	return json({ ok: true })
+	return json({ ok: true, alreadyFinished: !recorded })
 }

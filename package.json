@@ -5,7 +5,9 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"dev:party": "sh -c 'set -a && [ -f .env ] && . ./.env; set +a && cd party && pnpm dev'",
+		"dev:party": "sh -c 'set -a && [ -f .env ] && . ./.env; set +a && cd game && pnpm dev:local'",
+		"deploy:game": "cd game && pnpm run deploy",
+		"test:multiplayer": "cd game && pnpm test:multiplayer",
 		"dev:all": "pnpm exec concurrently -k -n app,party -c blue,magenta \"pnpm dev\" \"pnpm dev:party\"",
 		"build": "wrangler types --check && vite build",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",

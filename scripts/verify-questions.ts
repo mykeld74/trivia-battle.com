@@ -116,7 +116,7 @@ async function main() {
 	`
 	const questions = (limit > 0 ? rows.slice(0, limit) : rows) as Row[]
 	const progress = loadProgress()
-	let start = progress.lastIndex
+	const start = progress.lastIndex
 
 	console.error(`Verifying ${questions.length} questions from index ${start}...`)
 

@@ -12,13 +12,15 @@ export const load: PageServerLoad = async ({ params, request }) => {
 	}
 
 	const orgResult = await db.execute(sql`
-		SELECT o.id, o.name, o.slug
+		SELECT o.id, o.name, o.slug, m.role
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
 		WHERE o.slug = ${params.orgSlug} AND m.user_id = ${session.user.id}
 		LIMIT 1
 	`)
-	const org = orgResult.rows[0] as { id: string; name: string; slug: string } | undefined
+	const org = orgResult.rows[0] as
+		| { id: string; name: string; slug: string; role: string }
+		| undefined
 	if (!org) {
 		throw error(403, 'Forbidden')
 	}
@@ -45,10 +47,11 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		.where(eq(gamePlayers.gameId, params.gameId))
 
 	return {
-		org,
+		org: { id: org.id, name: org.name, slug: org.slug },
 		game,
 		players,
 		currentUser: session.user,
-		isHost: game.hostUserId === session.user.id
+		isHost: game.hostUserId === session.user.id,
+		canManage: org.role === 'owner' || org.role === 'admin'
 	}
 }

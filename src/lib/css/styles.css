@@ -1,769 +1,678 @@
 @import '$lib/css/reset.css';
 
-:root {
-	--backgroundColor: oklch(98% 0.008 260);
-	--surfaceColor: oklch(100% 0 0);
-	--surfaceMutedColor: oklch(97% 0.008 260);
-	--textColor: oklch(20% 0.02 260);
-	--mutedTextColor: oklch(45% 0.02 260);
-	--primaryColor: oklch(60% 0.16 262);
-	--primarySoftColor: oklch(93% 0.04 262);
-	--contrastColor: oklch(98% 0.01 255);
-	--borderColor: oklch(88% 0.01 260);
-	--successColor: oklch(62% 0.15 150);
-	--dangerColor: oklch(62% 0.2 28);
-	--shadowColor: oklch(28% 0.03 260 / 0.12);
+/* ==========================================================================
+   Trivia Battle · "Studio Night" theme
+   Dark stage is the default; light ("house lights") is the alternate.
+   ========================================================================== */
+
+:root,
+:root[data-theme='dark'] {
+	--bg: #0f0e13;
+	--bgBand: #141319;
+	--surface: #17161d;
+	--surfaceRaised: #1f1d27;
+	--surfaceHover: #24222c;
+	--line: #2e2b38;
+	--lineStrong: #3a3646;
+	--text: #f5efe3;
+	--textSoft: #c9c3d3;
+	--muted: #a39fb0;
+	--marquee: #ffc83d;
+	--flame: #ff5b3a;
+	--cyan: #45c8f5;
+	--lilac: #b69cff;
+	--success: #3ddc97;
+	--onAccent: #0f0e13;
+	--accentText: #ffc83d;
+	--dangerText: #ff7a5c;
+	--successText: #3ddc97;
+	--bulbOff: #5a4a22;
+
+	--fontDisplay: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+	--fontBody: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+	--radius: 8px;
+	--radiusSmall: 4px;
+
+	/* legacy names still used by a few components */
+	--backgroundColor: var(--bg);
+	--surfaceColor: var(--surface);
+	--surfaceMutedColor: var(--surfaceRaised);
+	--textColor: var(--text);
+	--mutedTextColor: var(--muted);
+	--textMutedColor: var(--muted);
+	--primaryColor: var(--marquee);
+	--primarySoftColor: var(--surfaceHover);
+	--borderColor: var(--line);
+	--successColor: var(--success);
+	--dangerColor: var(--flame);
+
+	color-scheme: dark;
 }
 
-:root[data-theme='dark'] {
-	--backgroundColor: oklch(16% 0.012 260);
-	--surfaceColor: oklch(22% 0.014 260);
-	--surfaceMutedColor: oklch(25% 0.012 260);
-	--textColor: oklch(95% 0.01 260);
-	--mutedTextColor: oklch(76% 0.01 260);
-	--primaryColor: oklch(72% 0.15 262);
-	--primarySoftColor: oklch(34% 0.07 262);
-	--contrastColor: oklch(18% 0.01 260);
-	--borderColor: oklch(35% 0.015 260);
-	--successColor: oklch(74% 0.14 150);
-	--dangerColor: oklch(72% 0.19 28);
-	--shadowColor: oklch(0% 0 0 / 0.35);
+:root[data-theme='light'] {
+	--bg: #f5efe3;
+	--bgBand: #ece4d4;
+	--surface: #fffdf8;
+	--surfaceRaised: #f3ecdf;
+	--surfaceHover: #ebe2d2;
+	--line: #ddd3c1;
+	--lineStrong: #c4b8a3;
+	--text: #141218;
+	--textSoft: #3e3946;
+	--muted: #625b6b;
+	--accentText: #8a5a00;
+	--dangerText: #b8361a;
+	--successText: #17784f;
+	--bulbOff: #d8c9a3;
+	color-scheme: light;
 }
 
 html,
 body {
-	background: var(--backgroundColor);
-	color: var(--textColor);
-	transition:
-		background-color 180ms ease,
-		color 180ms ease;
+	background: var(--bg);
+	color: var(--text);
 }
 
 body {
-	font-family: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-	line-height: 1.45;
+	font-family: var(--fontBody);
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+
+.pageBackdrop {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 0;
+	overflow: hidden;
+}
+
+.pageBackdrop::before {
+	content: '';
+	position: absolute;
+	left: 50%;
+	/* App header ≈ 4.55rem; sit 30px below it */
+	top: calc(4.55rem + 30px);
+	width: min(140vw, 1100px);
+	aspect-ratio: 1;
+	translate: -50% 0;
+	background-color: var(--text);
+	opacity: 0.045;
+	-webkit-mask: url('../assets/logo.svg') center / contain no-repeat;
+	mask: url('../assets/logo.svg') center / contain no-repeat;
+	mask-mode: alpha;
+}
+
+:root[data-theme='light'] .pageBackdrop::before {
+	opacity: 0.055;
+}
+
+.pageContent {
+	position: relative;
+	z-index: 1;
+	min-height: 100dvh;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	line-height: 1.05;
+}
+
+h1,
+h2 {
+	font-family: var(--fontDisplay);
+	font-weight: 900;
+	text-transform: uppercase;
+	letter-spacing: 0.01em;
+}
+
+h1 {
+	font-size: clamp(2.75rem, 5vw, 4.5rem);
+	line-height: 0.92;
+}
+
+h2 {
+	font-size: 2rem;
+}
+
+h3 {
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+
+p {
+	margin: 0;
 }
 
 a {
-	color: var(--primaryColor);
+	color: var(--text);
 	text-decoration: none;
-	transition: transform 180ms ease;
 }
 
 a:hover {
-	transform: translateY(-1px);
+	color: var(--accentText);
 }
+
+:focus-visible {
+	outline: 2px solid var(--marquee);
+	outline-offset: 2px;
+}
+
+/* ---------- Form controls ---------- */
 
 button,
 input,
 select,
 textarea {
 	font: inherit;
-	color: var(--textColor);
-	background: var(--surfaceColor);
-	border: 1px solid var(--borderColor);
-	border-radius: 0.6rem;
+	color: var(--text);
+}
+
+button,
+.buttonPrimary,
+.buttonGhost,
+a.buttonDanger,
+button.buttonDanger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 44px;
+	padding: 0.7rem 1.1rem;
+	border-radius: var(--radiusSmall);
+	border: 2px solid var(--lineStrong);
+	background: transparent;
+	font-weight: 700;
+	cursor: pointer;
+	text-decoration: none;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+button:hover:not(:disabled),
+.buttonGhost:hover {
+	border-color: var(--text);
+	color: var(--text);
+}
+
+button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.buttonPrimary,
+button.buttonPrimary {
+	background: var(--marquee);
+	border-color: var(--marquee);
+	color: var(--onAccent);
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.buttonPrimary:hover,
+button.buttonPrimary:hover:not(:disabled) {
+	background: #ffd768;
+	border-color: #ffd768;
+	color: var(--onAccent);
+}
+
+button.buttonDanger,
+a.buttonDanger {
+	border-color: var(--flame);
+	color: var(--dangerText);
+}
+
+button.buttonDanger:hover:not(:disabled) {
+	background: var(--flame);
+	color: var(--onAccent);
+	border-color: var(--flame);
 }
 
 input,
 select,
 textarea {
 	width: 100%;
-	padding: 0.6rem 0.7rem;
+	min-height: 48px;
+	padding: 0.75rem 1rem;
+	background: var(--surface);
+	border: 1px solid var(--lineStrong);
+	border-radius: var(--radiusSmall);
 }
 
-button {
-	cursor: pointer;
-	padding: 0.5rem 0.8rem;
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 2px solid var(--marquee);
+	outline-offset: 1px;
+	border-color: transparent;
+}
+
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+	width: auto;
+	min-height: 0;
+	padding: 0;
+	accent-color: var(--marquee);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	width: 1.15rem;
+	height: 1.15rem;
+}
+
+input[type='range'] {
+	width: 100%;
+}
+
+label > span:first-child {
+	font-size: 0.875rem;
 	font-weight: 600;
-	transition: transform 180ms ease;
 }
 
-button:hover:not(:disabled) {
-	transform: translateY(-1px);
-}
+/* ---------- Layout helpers ---------- */
 
 main {
-	padding: 1rem;
-}
-
-.appMain {
-	min-width: 0;
-	margin: 0;
 	padding: 0;
-}
-
-.appShell {
-	--sidebarWidth: 250px;
-	display: grid;
-	grid-template-columns: var(--sidebarWidth) minmax(0, 1fr);
-	height: 100dvh;
-	color: var(--textColor);
-	transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
-	overflow: hidden;
-}
-
-.appShell.sidebarCollapsed {
-	--sidebarWidth: 84px;
-}
-
-.appSidebar {
-	background: var(--surfaceColor);
-	color: var(--textColor);
-	display: flex;
-	flex-direction: column;
-	padding: 0;
-	height: 100vh;
-	overflow: hidden;
-	border-right: 1px solid var(--borderColor);
-}
-
-.sidebarTop {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 0.75rem;
-	padding: 1.5rem;
-	border-bottom: 1px solid var(--borderColor);
-}
-
-.sidebarTop .brand {
-	display: inline-flex;
-	align-items: center;
-	justify-content: flex-start;
-	min-width: 0;
-}
-
-.brandLogo {
-	width: 2rem;
-	height: 2rem;
-	display: block;
-	filter: brightness(0) saturate(100%);
-	transition: filter 180ms ease;
-}
-
-:root[data-theme='dark'] .brandLogo {
-	filter: brightness(0) saturate(100%) invert(1);
-}
-
-.sidebarToggle {
-	display: grid;
-	place-items: center;
-	width: 2rem;
-	height: 2rem;
-	padding: 0;
-	background: transparent;
-	color: var(--textColor);
-	border: 1px solid var(--borderColor);
-	border-radius: 0.5rem;
-	transition: background 0.2s ease;
-}
-
-.sidebarToggle:hover {
-	background: var(--surfaceMutedColor);
-}
-
-.sidebarToggle svg {
-	width: 1rem;
-	height: 1rem;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.sidebarNav {
-	flex: 1;
-	display: grid;
-	grid-auto-rows: min-content;
-	padding: 1rem 0;
-	gap: 0.25rem;
-}
-
-.sidebarNav a,
-.sidebarSignOut,
-.sidebarThemeToggle {
-	display: grid;
-	grid-template-columns: 1.25rem 1fr;
-	align-items: center;
-	gap: 0.75rem;
-	color: var(--mutedTextColor);
-	text-decoration: none;
-	padding: 0.75rem 1.5rem;
-	font-size: 0.95rem;
-	border-radius: 0;
-	border: none;
-	text-align: left;
-	transition:
-		background 0.2s ease,
-		color 0.2s ease;
-}
-
-.sidebarNav a.active {
-	background: var(--surfaceMutedColor);
-	color: var(--textColor);
-}
-
-.sidebarNav a:hover,
-.sidebarSignOut:hover,
-.sidebarThemeToggle:hover {
-	background: var(--surfaceMutedColor);
-	color: var(--textColor);
-}
-
-.navIcon {
-	display: grid;
-	place-items: center;
-	width: 1.25rem;
-	height: 1.25rem;
-}
-
-.navIcon svg {
-	width: 1.1rem;
-	height: 1.1rem;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.8;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.brand,
-.navLabel,
-.userMeta {
-	white-space: nowrap;
-	overflow: hidden;
-	opacity: 1;
-	max-width: 220px;
-	transform: translateX(0);
-	transition:
-		opacity 0.2s ease,
-		transform 0.25s ease,
-		max-width 0.28s ease,
-		margin 0.2s ease;
-}
-
-.sidebarBottom {
-	display: grid;
-	gap: 0.5rem;
-	padding: 1.5rem;
-	border-top: 1px solid var(--borderColor);
-}
-
-.userMeta {
-	margin-bottom: 0.25rem;
-}
-
-.userInfo {
-	margin: 0;
-	font-weight: 600;
-	font-size: 0.9rem;
-}
-
-.userRole {
-	margin: 0.2rem 0 0;
-	font-size: 0.8rem;
-	color: var(--mutedTextColor);
-	text-transform: capitalize;
-}
-
-.sidebarSignOut {
-	width: 100%;
-	padding: 0.5rem 0.625rem;
-	border: 1px solid var(--borderColor);
-	border-radius: 0.375rem;
-	background: color-mix(in oklch, var(--surfaceColor), var(--surfaceMutedColor) 18%);
-}
-
-.sidebarThemeToggle {
-	width: 100%;
-	padding: 0.5rem 0.625rem;
-	border: 1px solid var(--borderColor);
-	border-radius: 0.375rem;
-	background: color-mix(in oklch, var(--surfaceColor), var(--surfaceMutedColor) 18%);
-}
-
-.sidebarThemeToggle .navIcon,
-.sidebarSignOut .navIcon {
-	width: 1rem;
-	height: 1rem;
-}
-
-.sidebarThemeToggle .navIcon svg,
-.sidebarSignOut .navIcon svg {
-	width: 1rem;
-	height: 1rem;
-	stroke-width: 2;
-}
-
-.appMainInner {
-	padding: 2rem;
-	height: 100vh;
-	overflow-y: auto;
-}
-
-.appShell.sidebarCollapsed .sidebarTop {
-	padding: 1rem;
-	grid-template-columns: 1fr;
-	justify-items: center;
-}
-
-.appShell.sidebarCollapsed .navLabel,
-.appShell.sidebarCollapsed .userMeta {
-	opacity: 0;
-	transform: translateX(-12px);
-	max-width: 0;
-	margin: 0;
-	pointer-events: none;
-}
-
-.appShell.sidebarCollapsed .brand {
-	opacity: 1;
-	transform: none;
-	max-width: none;
-	margin: 0;
-	pointer-events: auto;
-	justify-content: center;
-}
-
-.appShell.sidebarCollapsed .brandLogo {
-	width: 1.8rem;
-	height: 1.8rem;
-}
-
-.appShell.sidebarCollapsed .sidebarNav a {
-	grid-template-columns: 1fr;
-	justify-items: center;
-	padding: 0.35rem;
-	height: 2rem;
-	min-height: 2rem;
-	gap: 0;
-}
-
-.appShell.sidebarCollapsed .sidebarBottom {
-	padding: 1rem 0.75rem;
-}
-
-.appShell.sidebarCollapsed .sidebarThemeToggle,
-.appShell.sidebarCollapsed .sidebarSignOut {
-	grid-template-columns: 1fr;
-	justify-items: center;
-	padding: 0.35rem;
-	height: 2rem;
-	min-height: 2rem;
-	gap: 0;
-}
-
-@media (max-width: 860px) {
-	.appShell {
-		grid-template-columns: 1fr;
-	}
-
-	.appShell.sidebarCollapsed {
-		grid-template-columns: 1fr;
-	}
-
-	.appSidebar {
-		position: fixed;
-		bottom: 0;
-		left: 0;
-		right: 0;
-		z-index: 100;
-		flex-direction: row;
-		align-items: center;
-		padding: 0;
-		height: auto;
-	}
-
-	.sidebarTop,
-	.sidebarBottom {
-		display: none;
-	}
-
-	.sidebarNav {
-		display: flex;
-		flex-direction: row;
-		justify-content: space-around;
-		padding: 0;
-		width: 100%;
-		gap: 0;
-	}
-
-	.sidebarNav a {
-		padding: 0.75rem 0.5rem;
-		font-size: 0.8rem;
-		grid-template-columns: 1fr;
-		justify-items: center;
-		gap: 0.35rem;
-	}
-
-	.navLabel {
-		opacity: 1;
-		max-width: 10rem;
-		transform: none;
-	}
-
-	.appMainInner {
-		padding: 1rem;
-		padding-bottom: 4rem;
-	}
-}
-
-.appHeader {
-	position: sticky;
-	top: 0;
-	z-index: 20;
-	display: grid;
-	grid-template-columns: auto 1fr auto;
-	align-items: center;
-	gap: 1rem;
-	padding: 0.9rem 1rem;
-	background: color-mix(in oklch, var(--surfaceColor) 88%, transparent);
-	backdrop-filter: blur(8px);
-	border-bottom: 1px solid var(--borderColor);
-}
-
-.brand {
-	font-weight: 800;
-	letter-spacing: 0.01em;
-}
-
-.topNav {
-	display: flex;
-	gap: 0.8rem;
-	flex-wrap: wrap;
-}
-
-.topNav a {
-	padding: 0.4rem 0.6rem;
-	border-radius: 0.45rem;
-	background: transparent;
-}
-
-.topNav a:hover {
-	background: var(--surfaceMutedColor);
-}
-
-.userPill {
-	display: inline-flex;
-	align-items: center;
-	padding: 0.35rem 0.65rem;
-	border-radius: 999px;
-	background: var(--surfaceMutedColor);
-	border: 1px solid var(--borderColor);
-	font-size: 0.9rem;
-	color: var(--mutedTextColor);
-}
-
-.themeToggle {
-	position: fixed;
-	top: 0.8rem;
-	right: 0.8rem;
-	z-index: 1000;
-	display: inline-grid;
-	place-items: center;
-	min-width: 2.5rem;
-	height: 2.5rem;
-	padding: 0 0.7rem;
-	background: var(--surfaceColor);
-	border: 1px solid var(--borderColor);
-	box-shadow: 0 10px 24px -12px var(--shadowColor);
 }
 
 .page {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 3rem 2rem 4rem;
 	display: grid;
-	gap: 1rem;
+	gap: 2rem;
 }
 
 .pageHeader {
-	display: grid;
-	gap: 0.3rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 1rem 1.5rem;
 }
 
-.card {
-	background: var(--surfaceColor);
-	border: 1px solid var(--borderColor);
-	border-radius: 0.9rem;
-	box-shadow: 0 12px 26px -20px var(--shadowColor);
-	padding: 1rem;
-}
-
-:is(.dashboardCard, .appMainInner .card) {
-	--cardBg: linear-gradient(145deg, oklch(99.6% 0.003 260), oklch(97.8% 0.008 258));
-	--cardBorderColor: oklch(82% 0.02 250 / 0.75);
-	--cardInsetShadow: oklch(100% 0 0 / 0.8);
-	--cardDropShadow: oklch(35% 0.02 250 / 0.2);
-	--cardHoverBorderColor: oklch(67% 0.12 235 / 0.82);
-	--cardHoverInsetShadow: oklch(100% 0 0 / 0.95);
-	--cardHoverDropShadow: oklch(35% 0.02 250 / 0.28);
-	--cardTitleColor: var(--textColor);
-	--cardMutedColor: var(--mutedTextColor);
-	--cardRowBorderColor: oklch(82% 0.02 250 / 0.8);
-	--cardDangerBg: linear-gradient(180deg, oklch(73% 0.09 20 / 0.18), oklch(68% 0.08 20 / 0.18));
-	--cardDangerBorderColor: oklch(63% 0.11 20 / 0.55);
-	--cardDangerTextColor: oklch(40% 0.07 20);
-	--cardGhostBg: linear-gradient(180deg, oklch(98% 0.006 252), oklch(95.5% 0.01 255));
-	--cardGhostBorderColor: oklch(78% 0.02 250 / 0.9);
-	--cardGhostTextColor: oklch(36% 0.02 245);
-	--cardPrimaryBg: linear-gradient(180deg, oklch(83% 0.08 160 / 0.5), oklch(77% 0.07 160 / 0.5));
-	--cardPrimaryBorderColor: oklch(68% 0.1 158 / 0.7);
-	--cardPrimaryTextColor: oklch(30% 0.04 160);
-	position: relative;
-	background:
-		radial-gradient(
-			120% 95% at 32% 0%,
-			var(--cardStatusGlow, oklch(0.63 0.13 240 / 0.34)),
-			transparent 55%
-		),
-		var(--cardBg);
-	border: 1px solid var(--cardBorderColor);
-	border-radius: 1.15rem;
-	box-shadow:
-		inset 0 1px 0 var(--cardInsetShadow),
-		0 16px 34px -22px var(--cardDropShadow);
-	padding: 1.05rem 1rem 1rem;
-	overflow: hidden;
-	backdrop-filter: blur(4px);
-	transition:
-		box-shadow 180ms ease,
-		border-color 180ms ease;
-}
-
-:is(.dashboardCard, .appMainInner .card)::before {
-	content: '';
-	position: absolute;
-	inset: auto -16% -52% auto;
-	width: 200px;
-	height: 200px;
-	border-radius: 999px;
-		background: oklch(78% 0.06 160 / 0.18);
-	filter: blur(38px);
-	opacity: 0.8;
-	pointer-events: none;
-}
-
-:is(a.dashboardCard, a.appMainInner .card, .appMainInner a.card):hover {
-	border-color: var(--cardHoverBorderColor);
-	box-shadow:
-		inset 0 1px 0 var(--cardHoverInsetShadow),
-		0 22px 40px -20px var(--cardHoverDropShadow);
-}
-
-:is(.dashboardCard, .appMainInner .card)::after {
-	content: '';
-	position: absolute;
-	inset: 0 0 auto 0;
-	height: 3px;
-	background: linear-gradient(90deg, oklch(0.72 0.16 230), oklch(0.65 0.15 240));
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStatePending {
-	--cardStatusGlow: oklch(0.63 0.13 240 / 0.34);
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStatePending::after {
-	background: linear-gradient(90deg, oklch(0.72 0.16 230), oklch(0.65 0.15 240));
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStateAddressed {
-	--cardStatusGlow: oklch(0.58 0.12 165 / 0.28);
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStateAddressed::after {
-	background: linear-gradient(90deg, oklch(0.75 0.15 155), oklch(0.66 0.14 158));
-}
-
-:root[data-theme='dark'] :is(.dashboardCard, .appMainInner .card) {
-	--cardBg: linear-gradient(145deg, oklch(0.26 0.04 255), oklch(0.19 0.035 258));
-	--cardBorderColor: oklch(0.39 0.04 245 / 0.8);
-	--cardInsetShadow: oklch(0.95 0.01 250 / 0.12);
-	--cardDropShadow: oklch(0.02 0.01 255 / 0.96);
-	--cardHoverInsetShadow: oklch(0.95 0.01 250 / 0.2);
-	--cardHoverDropShadow: oklch(0.02 0.01 255 / 1);
-	--cardHoverBorderColor: oklch(0.66 0.13 235 / 0.88);
-	--cardTitleColor: oklch(0.96 0.01 245);
-	--cardMutedColor: oklch(0.78 0.02 245);
-	--cardRowBorderColor: oklch(0.35 0.03 248 / 0.45);
-	--cardDangerBg: linear-gradient(180deg, oklch(0.55 0.1 8 / 0.46), oklch(0.47 0.08 8 / 0.46));
-	--cardDangerBorderColor: oklch(0.54 0.1 8 / 0.62);
-	--cardDangerTextColor: oklch(0.95 0.02 8);
-	--cardGhostBg: linear-gradient(180deg, oklch(0.35 0.05 252), oklch(0.3 0.04 255));
-	--cardGhostBorderColor: oklch(0.43 0.05 250 / 0.8);
-	--cardGhostTextColor: oklch(0.92 0.01 245);
-	--cardPrimaryBg: linear-gradient(180deg, oklch(0.56 0.12 160 / 0.6), oklch(0.48 0.1 160 / 0.6));
-	--cardPrimaryBorderColor: oklch(0.56 0.11 158 / 0.72);
-	--cardPrimaryTextColor: oklch(0.95 0.02 155);
-}
-
-:root[data-theme='dark'] :is(a.dashboardCard, a.appMainInner .card, .appMainInner a.card):hover {
-	--cardHoverBorderColor: oklch(0.66 0.13 235 / 0.88);
-}
-
-:is(.dashboardCard, .appMainInner .card) .status {
-	font-size: 0.66rem;
-	font-weight: 700;
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
-	padding: 0.2rem 0.58rem;
-	border-color: oklch(0.56 0.11 230 / 0.82);
-	background: linear-gradient(180deg, oklch(0.49 0.1 232), oklch(0.42 0.09 238));
-	color: oklch(0.96 0.02 230);
-	box-shadow: 0 0 0 1px oklch(0.04 0.01 250 / 0.28) inset;
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStateAddressed .status {
-	border-color: oklch(0.57 0.11 158 / 0.82);
-	background: linear-gradient(180deg, oklch(0.47 0.1 160), oklch(0.39 0.09 162));
-	color: oklch(0.95 0.02 160);
-}
-
-:is(.dashboardCard, .appMainInner .card).cardStatePending .status {
-	border-color: oklch(0.56 0.11 230 / 0.82);
-	background: linear-gradient(180deg, oklch(0.49 0.1 232), oklch(0.42 0.09 238));
-	color: oklch(0.96 0.02 230);
-}
-
-:is(.dashboardCard, .appMainInner .card) .buttonPrimary,
-:is(.dashboardCard, .appMainInner .card) .buttonDanger,
-:is(.dashboardCard, .appMainInner .card) .buttonGhost {
-	border-radius: 999px;
-	padding: 0.42rem 0.8rem;
-	font-size: 0.78rem;
-	font-weight: 600;
-	letter-spacing: 0.02em;
-	transition:
-		transform 0.2s ease,
-		filter 0.2s ease,
-		box-shadow 0.2s ease;
-}
-
-:is(.dashboardCard, .appMainInner .card) .buttonPrimary:hover,
-:is(.dashboardCard, .appMainInner .card) .buttonDanger:hover,
-:is(.dashboardCard, .appMainInner .card) .buttonGhost:hover {
-	filter: saturate(1.06);
-	box-shadow: 0 8px 16px -10px var(--shadowColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) .buttonDanger {
-	background: var(--cardDangerBg);
-	border-color: var(--cardDangerBorderColor);
-	color: var(--cardDangerTextColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) .buttonGhost {
-	background: var(--cardGhostBg);
-	border-color: var(--cardGhostBorderColor);
-	color: var(--cardGhostTextColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) .buttonPrimary {
-	background: var(--cardPrimaryBg);
-	border-color: var(--cardPrimaryBorderColor);
-	color: var(--cardPrimaryTextColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) h2 {
-	margin: 0;
-	color: var(--cardTitleColor);
-	letter-spacing: 0.01em;
-}
-
-:is(.dashboardCard, .appMainInner .card) .muted {
-	color: var(--cardMutedColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) ul > li.layoutRow {
-	padding: 0.55rem 0;
-	border-bottom: 1px solid var(--cardRowBorderColor);
-}
-
-:is(.dashboardCard, .appMainInner .card) ul > li.layoutRow:last-child {
-	border-bottom: none;
-}
-
-.muted {
-	color: var(--mutedTextColor);
+.pageHeader > .muted,
+.pageHeader > p {
+	flex-basis: 100%;
+	font-size: 1.05rem;
+	color: var(--textSoft);
 }
 
 .layoutStack {
 	display: grid;
-	gap: 0.8rem;
+	gap: 0.75rem;
 }
 
 .layoutRow {
 	display: flex;
-	gap: 0.7rem;
-	align-items: center;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
 }
 
 .layoutGridCards {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-	gap: 0.9rem;
+	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+	gap: 1rem;
 }
 
-.buttonPrimary {
-	background: var(--primaryColor);
-	color: var(--contrastColor);
-	border-color: transparent;
+ul.layoutStack,
+ol.layoutStack {
+	list-style: none;
+	margin: 0;
+	padding: 0;
 }
 
-.buttonDanger {
-	background: color-mix(in oklch, var(--dangerColor) 18%, var(--surfaceColor));
-	border-color: color-mix(in oklch, var(--dangerColor) 45%, var(--borderColor));
+.muted {
+	color: var(--muted);
 }
 
-.buttonGhost {
-	background: transparent;
+.eyebrow {
+	font-size: 0.8125rem;
+	font-weight: 700;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--muted);
 }
+
+.eyebrowAccent {
+	color: var(--accentText);
+}
+
+.display {
+	font-family: var(--fontDisplay);
+	font-weight: 900;
+	text-transform: uppercase;
+	line-height: 0.88;
+}
+
+.accent {
+	color: var(--accentText);
+}
+
+.wordmark {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
+	font-family: var(--fontDisplay);
+	font-weight: 900;
+	font-size: 1.5rem;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+	color: var(--text);
+}
+
+.wordmark span {
+	color: var(--accentText);
+}
+
+.bulbs {
+	display: flex;
+	gap: 10px;
+}
+
+.bulbs span {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--marquee);
+	box-shadow: 0 0 10px var(--marquee);
+}
+
+.bulbs span:nth-child(even) {
+	background: var(--bulbOff);
+	box-shadow: none;
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	padding: 1.5rem;
+	color: var(--text);
+}
+
+a.card:hover {
+	border-color: var(--lineStrong);
+	background: var(--surfaceRaised);
+	color: var(--text);
+}
+
+.card ul > li.layoutRow {
+	padding: 0.75rem 0;
+	border-bottom: 1px solid var(--line);
+}
+
+.card ul > li.layoutRow:last-child {
+	border-bottom: 0;
+}
+
+.dashboardCard > h2 {
+	padding-bottom: 0.75rem;
+	border-bottom: 1px solid var(--line);
+}
+
+/* ---------- Status labels and messages ---------- */
 
 .status {
 	display: inline-flex;
 	align-items: center;
-	font-size: 0.85rem;
-	padding: 0.15rem 0.5rem;
-	border-radius: 999px;
-	border: 1px solid var(--borderColor);
+	padding: 0.25rem 0.6rem;
+	border: 1px solid var(--lineStrong);
+	border-radius: var(--radiusSmall);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--textSoft);
+	width: fit-content;
 }
 
 .statusSuccess {
-	color: var(--successColor);
+	border-color: var(--success);
+	color: var(--successText);
 }
+
+p.status.buttonDanger {
+	display: block;
+	width: auto;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--flame);
+	font-size: 0.95rem;
+	font-weight: 600;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--text);
+	background: color-mix(in srgb, var(--flame) 12%, transparent);
+}
+
+/* ---------- Tables ---------- */
 
 table {
 	width: 100%;
 	border-collapse: collapse;
-	background: var(--surfaceColor);
-	border: 1px solid var(--borderColor);
-	border-radius: 0.9rem;
-	overflow: hidden;
-}
-
-th,
-td {
-	text-align: left;
-	padding: 0.65rem 0.7rem;
-	border-bottom: 1px solid var(--borderColor);
+	font-size: 1rem;
 }
 
 th {
-	background: var(--surfaceMutedColor);
+	text-align: left;
+	padding: 0.65rem 0.5rem;
+	border-bottom: 1px solid var(--line);
+	font-size: 0.75rem;
 	font-weight: 700;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--muted);
 }
 
-tr:last-child td {
+td {
+	padding: 0.85rem 0.5rem;
+	border-bottom: 1px solid var(--line);
+}
+
+tbody tr:last-child td {
 	border-bottom: 0;
 }
 
-.authWrap {
-	min-height: calc(100dvh - 2rem);
-	display: grid;
-	place-items: center;
-	padding: 1rem;
+td:first-child {
+	font-family: var(--fontDisplay);
+	font-weight: 900;
+	font-size: 1.35rem;
 }
 
-.authCard {
-	width: min(28rem, 100%);
+/* ---------- App shell (top nav) ---------- */
+
+.appShell {
+	min-height: 100dvh;
+	display: flex;
+	flex-direction: column;
+}
+
+.appHeader {
+	border-bottom: 1px solid var(--line);
+	background: var(--bg);
+	position: sticky;
+	top: 0;
+	z-index: 10;
+}
+
+.appHeaderInner {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 0.9rem 2rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem 2rem;
+}
+
+.appNav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	flex: 1;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.appNav a {
+	padding: 0.55rem 0.9rem;
+	border-radius: var(--radiusSmall);
+	color: var(--textSoft);
+}
+
+.appNav a:hover {
+	color: var(--text);
+	background: var(--surfaceRaised);
+}
+
+.appNav a.active {
+	color: var(--text);
+	background: var(--surfaceRaised);
+	box-shadow: inset 0 -2px 0 var(--marquee);
+}
+
+.appHeaderActions {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.iconButton {
+	width: 44px;
+	height: 44px;
+	min-height: 44px;
+	padding: 0;
+	border-width: 1px;
+	border-color: var(--line);
+	color: var(--textSoft);
+}
+
+.iconButton svg {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.userBadge {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: var(--textSoft);
+}
+
+.avatar {
+	width: 40px;
+	height: 40px;
+	flex: none;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: var(--marquee);
+	color: var(--onAccent);
+	font-weight: 800;
+	font-size: 0.875rem;
+}
+
+.appMain {
+	flex: 1;
+	min-width: 0;
+}
+
+/* ---------- Auth screens ---------- */
+
+.authShell {
+	min-height: 100dvh;
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.authStage {
+	flex: 1 1 520px;
+	min-width: 0;
+	padding: 3rem 4rem;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 3rem;
+	border-right: 1px solid var(--line);
+}
+
+.authStage .display {
+	font-size: clamp(4rem, 8vw, 7rem);
+}
+
+.authPanel {
+	flex: 1 1 440px;
+	min-width: 0;
+	padding: 3rem 4rem;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.authForm {
+	width: 100%;
+	max-width: 400px;
+	display: grid;
+	gap: 1.35rem;
+}
+
+.authForm h1 {
+	font-size: 3rem;
+	margin-bottom: 0.4rem;
+}
+
+.authForm button[type='submit'] {
+	width: 100%;
+	min-height: 54px;
+	font-size: 1.05rem;
+}
+
+.authForm a,
+.textLink {
+	color: var(--accentText);
+	font-weight: 600;
+}
+
+@media (max-width: 760px) {
+	.page {
+		padding: 2rem 1.25rem 3rem;
+	}
+
+	.appHeaderInner {
+		padding: 0.75rem 1.25rem;
+	}
+
+	.authStage {
+		padding: 2rem 1.5rem;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.authPanel {
+		padding: 2rem 1.5rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+		animation: none !important;
+	}
 }

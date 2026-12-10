@@ -1,7 +1,7 @@
 import { db } from '$lib/db'
 import { env } from '$env/dynamic/private'
 import { games } from '$lib/schema'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 
@@ -14,7 +14,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	await db
 		.update(games)
 		.set({ status: 'active', startedAt: new Date() })
-		.where(eq(games.id, params.gameId))
+		// only from the lobby, so a late retry can't reopen a finished game
+		.where(and(eq(games.id, params.gameId), eq(games.status, 'lobby')))
 
 	return json({ ok: true })
 }
