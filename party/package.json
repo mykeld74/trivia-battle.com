@@ -1,0 +1,18 @@
+{
+	"name": "trivia-battle-party",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "partykit dev --port 1999",
+		"deploy": "partykit deploy"
+	},
+	"dependencies": {
+		"partykit": "^0.0.115"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"esbuild",
+			"workerd"
+		]
+	}
+}

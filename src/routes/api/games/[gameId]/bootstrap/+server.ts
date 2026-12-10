@@ -1,0 +1,54 @@
+import { db } from '$lib/db'
+import { env } from '$env/dynamic/private'
+import { gamePlayers, games } from '$lib/schema'
+import { getSessionUserByToken } from '$lib/server/session'
+import { and, eq } from 'drizzle-orm'
+import { json } from '@sveltejs/kit'
+import { z } from 'zod'
+import type { RequestHandler } from './$types'
+
+const bootstrapSchema = z.object({ token: z.string().min(1) })
+
+export const POST: RequestHandler = async ({ params, request }) => {
+	const internalSecret = request.headers.get('x-partykit-secret')
+	if (!env.PARTYKIT_INTERNAL_SECRET || internalSecret !== env.PARTYKIT_INTERNAL_SECRET) {
+		return json({ error: 'Forbidden' }, { status: 403 })
+	}
+
+	const body = await request.json().catch(() => null)
+	const parsed = bootstrapSchema.safeParse(body)
+	if (!parsed.success) {
+		return json({ error: 'Invalid payload' }, { status: 400 })
+	}
+
+	const sessionUser = await getSessionUserByToken(parsed.data.token)
+	if (!sessionUser) {
+		return json({ error: 'Unauthorized' }, { status: 401 })
+	}
+
+	const game = await db.query.games.findFirst({ where: eq(games.id, params.gameId) })
+	if (!game) {
+		return json({ error: 'Game not found' }, { status: 404 })
+	}
+
+	const enrolment = await db.query.gamePlayers.findFirst({
+		where: and(eq(gamePlayers.gameId, params.gameId), eq(gamePlayers.userId, sessionUser.userId))
+	})
+	if (!enrolment) {
+		return json({ error: 'Not invited to this game' }, { status: 403 })
+	}
+
+	return json({
+		userId: sessionUser.userId,
+		displayName: sessionUser.displayName,
+		isHost: game.hostUserId === sessionUser.userId,
+		game: {
+			id: game.id,
+			orgId: game.orgId,
+			hostUserId: game.hostUserId,
+			timerSeconds: game.timerSeconds,
+			totalQuestions: game.totalQuestions,
+			status: game.status
+		}
+	})
+}

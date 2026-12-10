@@ -1,0 +1,81 @@
+import { boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+
+export const questionsCache = pgTable('questions_cache', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	externalId: text('external_id').notNull().unique(),
+	questionText: text('question_text').notNull(),
+	correctAnswer: text('correct_answer').notNull(),
+	incorrectAnswers: jsonb('incorrect_answers').$type<string[]>().notNull(),
+	category: text('category').notNull(),
+	difficulty: text('difficulty').notNull(),
+	cachedAt: timestamp('cached_at', { withTimezone: false }).defaultNow()
+})
+
+export const questionUsage = pgTable('question_usage', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	gameId: uuid('game_id').notNull(),
+	questionId: uuid('question_id')
+		.notNull()
+		.references(() => questionsCache.id),
+	orgId: text('org_id').notNull(),
+	questionOrder: integer('question_order').notNull(),
+	askedAt: timestamp('asked_at', { withTimezone: false }).defaultNow()
+})
+
+export const games = pgTable('games', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	orgId: text('org_id').notNull(),
+	hostUserId: text('host_user_id').notNull(),
+	status: text('status').notNull().default('lobby'),
+	timerSeconds: integer('timer_seconds').notNull().default(10),
+	totalQuestions: integer('total_questions').notNull().default(10),
+	category: text('category'),
+	difficulty: text('difficulty'),
+	partykitRoomId: text('partykit_room_id'),
+	startedAt: timestamp('started_at', { withTimezone: false }),
+	endedAt: timestamp('ended_at', { withTimezone: false }),
+	createdAt: timestamp('created_at', { withTimezone: false }).defaultNow()
+})
+
+export const gamePlayers = pgTable('game_players', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	gameId: uuid('game_id')
+		.notNull()
+		.references(() => games.id),
+	userId: text('user_id').notNull(),
+	score: integer('score').notNull().default(0),
+	connectionStatus: text('connection_status').default('invited'),
+	joinedAt: timestamp('joined_at', { withTimezone: false }).defaultNow()
+})
+
+export const answers = pgTable('answers', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	gameId: uuid('game_id')
+		.notNull()
+		.references(() => games.id),
+	questionId: uuid('question_id')
+		.notNull()
+		.references(() => questionsCache.id),
+	userId: text('user_id').notNull(),
+	answerGiven: text('answer_given').notNull(),
+	isCorrect: boolean('is_correct').notNull(),
+	timeTakenMs: integer('time_taken_ms'),
+	submittedAt: timestamp('submitted_at', { withTimezone: false }).defaultNow()
+})
+
+export const leaderboardSnapshots = pgTable(
+	'leaderboard_snapshots',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		orgId: text('org_id').notNull(),
+		userId: text('user_id').notNull(),
+		displayName: text('display_name').notNull(),
+		gamesPlayed: integer('games_played').notNull().default(0),
+		totalScore: integer('total_score').notNull().default(0),
+		questionsCorrect: integer('questions_correct').notNull().default(0),
+		updatedAt: timestamp('updated_at', { withTimezone: false }).defaultNow()
+	},
+	(table) => [unique().on(table.orgId, table.userId)]
+)
+
+export * from './auth-schema'

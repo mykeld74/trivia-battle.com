@@ -1,0 +1,6 @@
+{
+	"$schema": "https://www.partykit.io/schema.json",
+	"name": "trivia-battle-party",
+	"main": "src/game-server.ts",
+	"compatibilityDate": "2026-05-04"
+}

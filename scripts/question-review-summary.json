@@ -1,0 +1,19 @@
+{
+	"reviewedAt": "2026-06-02",
+	"totalOllamaQuestions": 2043,
+	"automatedVerification": {
+		"model": "qwen2.5:32b",
+		"flaggedCount": 316,
+		"byVerdict": {
+			"incorrect": 232,
+			"ambiguous": 81,
+			"wrong_format": 1,
+			"correct": 2
+		},
+		"issuesFile": "/tmp/trivia-verify-issues.json"
+	},
+	"remainingAfterReview": 2036,
+	"manualFixesApplied": 25,
+	"deletedQuestions": 6,
+	"notes": "Verifier has false positives; manual triage required for remaining flagged items. Re-run: pnpm exec dotenv -e .env -- tsx scripts/verify-questions.ts"
+}
