@@ -87,6 +87,22 @@
 		</form>
 	{/if}
 
+	<form
+		method="POST"
+		action="?/deleteUser"
+		class="layoutStack"
+		use:enhance={confirmFirst(
+			`Permanently delete ${user.email}? Their account, sign-ins, memberships and scores are removed. This cannot be undone.`
+		)}
+	>
+		<h3>Delete account</h3>
+		<p class="muted">
+			Removes the account and its data for good. Suspending is reversible; this is not. Games they
+			played in stay in the history.
+		</p>
+		<button class="buttonDanger" type="submit">Delete user permanently</button>
+	</form>
+
 	<form method="POST" action="?/signOutEverywhere" use:enhance>
 		<button class="buttonGhost" type="submit">Sign out of all devices</button>
 	</form>
