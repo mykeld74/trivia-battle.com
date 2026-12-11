@@ -1,0 +1,83 @@
+# Checks and deploys to Cloudflare on every push to main.
+# Needs the repository secret CLOUDFLARE_API_TOKEN (see game/README.md, "Automatic deploys").
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # Actions tab > Deploy > Run workflow: deploys both Workers whatever changed.
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      website: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.website == 'true' }}
+      game: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.game == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            website:
+              - '!game/**'
+            game:
+              - 'game/**'
+
+  website:
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Worker types are up to date (run `pnpm gen` and commit if this fails)
+        run: pnpm gen && git diff --exit-code worker-configuration.d.ts
+      - run: pnpm exec eslint .
+      - run: pnpm check
+        env:
+          # The build reads .env.production; the type check needs the value too.
+          PUBLIC_PARTYKIT_HOST: game.trivia-battle.com
+      - run: pnpm build
+      - name: Deploy trivia-battle.com
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Deploying restarts the game server and drops games in progress, so it only
+  # runs when game/ changed.
+  game:
+    needs: changes
+    if: needs.changes.outputs.game == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: game/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: game/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Deploy game.trivia-battle.com
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

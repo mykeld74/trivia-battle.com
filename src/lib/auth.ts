@@ -9,6 +9,7 @@ import {
 	memberAc,
 	ownerAc
 } from 'better-auth/plugins/organization/access'
+import { building } from '$app/environment'
 import { env } from '$env/dynamic/private'
 import { db } from './db'
 import { promoteIfListedAdmin } from './server/admin'
@@ -29,7 +30,9 @@ const siteUrl = new URL(env.BETTER_AUTH_URL || 'http://localhost:5173')
 export const auth = betterAuth({
 	database: drizzleAdapter(db, { provider: 'pg' }),
 	baseURL: siteUrl.origin,
-	secret: env.BETTER_AUTH_SECRET,
+	// SvelteKit loads this module while building, where the real secret (a Cloudflare secret) is
+	// absent. The placeholder is never used for requests; at runtime a missing secret still throws.
+	secret: env.BETTER_AUTH_SECRET || (building ? 'build-time-placeholder' : undefined),
 	emailAndPassword: {
 		enabled: true,
 		minPasswordLength: 8,

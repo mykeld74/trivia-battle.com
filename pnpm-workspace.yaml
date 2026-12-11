@@ -1,6 +1,7 @@
+# Packages allowed to run install scripts (pnpm blocks the rest).
 allowBuilds:
-  '@prisma/client': set this to true or false
-  better-sqlite3: set this to true or false
-  esbuild: set this to true or false
-  sharp: set this to true or false
-  workerd: set this to true or false
+  '@prisma/client': false
+  better-sqlite3: false
+  esbuild: true
+  sharp: false
+  workerd: true

@@ -2,6 +2,7 @@
 	"name": "trivia-battle-game",
 	"private": true,
 	"type": "module",
+	"packageManager": "pnpm@12.15.0",
 	"scripts": {
 		"dev": "wrangler dev --port 1999 --var HTTPS_ONLY:false",
 		"dev:local": "wrangler dev --port 1999 --var APP_URL:${SVELTEKIT_INTERNAL_URL:-http://localhost:5173} --var MIN_PLAYERS:1 --var PARTYKIT_INTERNAL_SECRET:${PARTYKIT_INTERNAL_SECRET} --var HTTPS_ONLY:false",

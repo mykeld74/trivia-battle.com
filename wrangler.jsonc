@@ -24,6 +24,13 @@
 	},
 	// Profile pictures, served from /avatars/<key>. Local dev uses an emulated bucket.
 	"r2_buckets": [{ "binding": "AVATARS", "bucket_name": "trivia-battle-avatars" }],
+	// Free per-location rate limits that keep R2 and Resend use inside their free tiers.
+	"ratelimits": [
+		// Picture uploads and removals: per signed-in user
+		{ "name": "UPLOAD_LIMITER", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
+		// Sign-up, password reset, confirmation and email-change requests: per IP and endpoint
+		{ "name": "EMAIL_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } }
+	],
 	"observability": { "enabled": true }
 	// Secrets, set once with `pnpm exec wrangler secret put <NAME>`:
 	// DATABASE_URL, BETTER_AUTH_SECRET, PARTYKIT_INTERNAL_SECRET (same value as the game server's),

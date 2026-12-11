@@ -38,3 +38,19 @@ Both Workers live on the same Cloudflare account as the trivia-battle.com zone: 
    `PUBLIC_PARTYKIT_HOST=game.trivia-battle.com` into the build.
 4. Optional: once the website is deployed, uncomment the `APP` service binding in
    `game/wrangler.jsonc` and redeploy the game server.
+
+### Automatic deploys
+
+`.github/workflows/deploy.yml` runs on every push to `main`. It type-checks, lints and builds,
+then deploys the website. The game server is only redeployed when something in `game/`
+changed, because a deploy restarts it and drops games in progress. To deploy both by hand, open
+the repository's Actions tab, pick **Deploy** and click **Run workflow**.
+
+It needs one GitHub secret, `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the
+"Edit Cloudflare Workers" template, limited to this account and the trivia-battle.com zone,
+with **Zone > DNS > Edit** added for the custom domains. Save it with
+`gh secret set CLOUDFLARE_API_TOKEN --repo mykeld74/trivia-battle.com`.
+
+Worker secrets (`DATABASE_URL`, `RESEND_API_KEY`, …) stay on Cloudflare; the workflow never
+sees them. If the "Worker types are up to date" step fails, run `pnpm gen` and commit
+`worker-configuration.d.ts`.
