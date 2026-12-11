@@ -23,6 +23,10 @@
 
 <svelte:head>
 	<title>Reset your password · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Enter your email and we'll send a link to choose a new password. The link works for one hour."
+	/>
 </svelte:head>
 
 <AuthShell headline={['Lost your', 'password?', "We've got you"]}>

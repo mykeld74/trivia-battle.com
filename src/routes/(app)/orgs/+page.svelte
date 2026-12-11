@@ -44,6 +44,14 @@
 	})
 </script>
 
+<svelte:head>
+	<title>Your organizations · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Open a group you belong to, or create one and invite people to play."
+	/>
+</svelte:head>
+
 <section class="page">
 	<div class="pageHeader">
 		<h1>Your Organizations</h1>

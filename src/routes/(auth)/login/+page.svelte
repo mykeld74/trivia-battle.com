@@ -49,6 +49,7 @@
 
 <svelte:head>
 	<title>Log in · Trivia Battle</title>
+	<meta name="description" content="Sign in to host a game or take your place in the next round." />
 </svelte:head>
 
 <AuthShell headline={['The show', "can't start", 'without you']}>

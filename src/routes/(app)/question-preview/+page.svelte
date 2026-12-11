@@ -57,6 +57,14 @@
 	})
 </script>
 
+<svelte:head>
+	<title>Question preview · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Preview the question, answered, and reveal screens without starting a game."
+	/>
+</svelte:head>
+
 <section class="page layoutStack">
 	<header class="pageHeader">
 		<h1>Question Preview</h1>

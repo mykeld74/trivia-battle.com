@@ -61,6 +61,10 @@
 
 <svelte:head>
 	<title>Set up a game · {data.org.name} · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Pick the rounds, the timer, and who's playing in {data.org.name}."
+	/>
 </svelte:head>
 
 <section class="page">

@@ -17,6 +17,14 @@
 			: undefined
 </script>
 
+<svelte:head>
+	<title>Scoreboard · {data.org.name} · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Look up points for any stretch of time, and manage seasons for {data.org.name}."
+	/>
+</svelte:head>
+
 <section class="page">
 	<header class="pageHeader">
 		<div>

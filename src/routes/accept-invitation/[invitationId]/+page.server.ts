@@ -19,17 +19,23 @@ export const load: PageServerLoad = async ({ params, request, url }) => {
 		})
 		.from(invitation)
 		.innerJoin(organization, eq(organization.id, invitation.organizationId))
-		.where(
-			and(
-				eq(invitation.id, params.invitationId),
-				eq(invitation.email, session.user.email.toLowerCase())
-			)
-		)
+		.where(eq(invitation.id, params.invitationId))
 		.limit(1)
-	// Same answer whether the invitation is missing or meant for someone else.
-	if (!row) throw error(404, 'This invitation was not found for your account.')
+	if (!row) throw error(404, 'This invitation was not found.')
+
+	// Only the invited address can answer. Anyone else with the link is told which account to use,
+	// with the address partly hidden.
+	if (row.email.toLowerCase() !== session.user.email.toLowerCase()) {
+		const [name, domain = ''] = row.email.split('@')
+		return {
+			wrongAccount: true as const,
+			invitedEmail: `${name.slice(0, 2)}${'•'.repeat(Math.max(name.length - 2, 1))}@${domain}`,
+			signedInAs: session.user.email
+		}
+	}
 
 	return {
+		wrongAccount: false as const,
 		groupName: row.groupName,
 		groupSlug: row.groupSlug,
 		status: row.expiresAt < new Date() && row.status === 'pending' ? 'expired' : row.status,

@@ -11,6 +11,14 @@
 		`${resolve('/(app)/orgs/[orgSlug]', { orgSlug })}?period=${encodeURIComponent(key)}`
 </script>
 
+<svelte:head>
+	<title>{data.org.name} · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Standings, recent games, and the next round for {data.org.name}."
+	/>
+</svelte:head>
+
 <section class="page">
 	<header class="pageHeader">
 		<div>

@@ -33,6 +33,7 @@
 
 <svelte:head>
 	<title>Choose a new password · Trivia Battle</title>
+	<meta name="description" content="Choose a new password for your Trivia Battle account." />
 </svelte:head>
 
 <AuthShell headline={['Fresh', 'password,', 'fresh start']}>

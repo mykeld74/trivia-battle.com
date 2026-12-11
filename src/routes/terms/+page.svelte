@@ -7,6 +7,7 @@
 
 <svelte:head>
 	<title>{data.doc.title} · Trivia Battle</title>
+	<meta name="description" content={data.doc.summary} />
 </svelte:head>
 
 <main class="legalPage">

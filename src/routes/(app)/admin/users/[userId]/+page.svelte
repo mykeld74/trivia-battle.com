@@ -10,6 +10,10 @@
 
 <svelte:head>
 	<title>{user.name || user.email} · Admin · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Games, sessions, and account details for {user.name || user.email}."
+	/>
 </svelte:head>
 
 <section class="page">

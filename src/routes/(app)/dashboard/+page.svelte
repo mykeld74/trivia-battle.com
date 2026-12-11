@@ -18,6 +18,10 @@
 
 <svelte:head>
 	<title>Dashboard · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Your groups, games, and scores. Start another round whenever the crowd is ready."
+	/>
 </svelte:head>
 
 <section class="page">

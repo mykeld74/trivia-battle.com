@@ -40,6 +40,10 @@
 
 <svelte:head>
 	<title>Create an account · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Create an account to host a live quiz or join your group's next round."
+	/>
 </svelte:head>
 
 <AuthShell

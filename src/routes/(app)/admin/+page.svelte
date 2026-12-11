@@ -29,6 +29,7 @@
 
 <svelte:head>
 	<title>Admin · Trivia Battle</title>
+	<meta name="description" content="Users, groups, and games played across Trivia Battle." />
 </svelte:head>
 
 <section class="page">

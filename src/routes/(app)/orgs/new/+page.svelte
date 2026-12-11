@@ -26,6 +26,14 @@
 	})
 </script>
 
+<svelte:head>
+	<title>Create organization · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Name a new group and pick the short link people will use to find it."
+	/>
+</svelte:head>
+
 <section class="page">
 	<div class="card layoutStack">
 		<h1>Create organization</h1>

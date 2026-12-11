@@ -131,10 +131,20 @@
 	}
 
 	onMount(() => {
+		// Pending requests and domain settings belong to owners and admins only.
+		if (!canAdmin) return
 		parseMetadata()
 		void loadMembers()
 	})
 </script>
+
+<svelte:head>
+	<title>Members · {data.org.name} · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Invite players, approve requests, and manage roles in {data.org.name}."
+	/>
+</svelte:head>
 
 <section class="page">
 	<div class="pageHeader">
@@ -206,73 +216,79 @@
 		</ul>
 	</section>
 
-	<section class="card dashboardCard layoutStack">
-		<h2>Pending requests</h2>
-		{#if invitations.length === 0}
-			<p class="muted">No pending requests.</p>
-		{:else}
-			<ul class="layoutStack">
-				{#each invitations as invite (invite.id)}
-					<li class="layoutRow">
-						<span>{invite.email}</span>
-						{#if canAdmin}
-							<button class="buttonPrimary" onclick={() => void approveMembership(invite.id)}>
-								Approve
-							</button>
-							<button class="buttonDanger" onclick={() => void rejectMembership(invite.id)}>
-								Reject
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
+	{#if canAdmin}
+		<section class="card dashboardCard layoutStack">
+			<h2>Pending requests</h2>
+			{#if invitations.length === 0}
+				<p class="muted">No pending requests.</p>
+			{:else}
+				<ul class="layoutStack">
+					{#each invitations as invite (invite.id)}
+						<li class="layoutRow">
+							<span>{invite.email}</span>
+							{#if canAdmin}
+								<button class="buttonPrimary" onclick={() => void approveMembership(invite.id)}>
+									Approve
+								</button>
+								<button class="buttonDanger" onclick={() => void rejectMembership(invite.id)}>
+									Reject
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
 
-	<section class="card dashboardCard layoutStack">
-		<h2>Invite by email</h2>
-		<form
-			class="layoutRow"
-			onsubmit={(event) => {
-				event.preventDefault()
-				void sendInvite()
-			}}
-		>
-			<input type="email" bind:value={inviteEmail} placeholder="teammate@example.com" required />
-			<button class="buttonPrimary" type="submit" disabled={!canAdmin}>Invite</button>
-		</form>
-		{#if errorMessage}
-			<p class="status buttonDanger">{errorMessage}</p>
-		{/if}
-		{#if form?.message}
-			<p class="status buttonDanger">{form.message}</p>
-		{/if}
-	</section>
+		<section class="card dashboardCard layoutStack">
+			<h2>Invite by email</h2>
+			<form
+				class="layoutRow"
+				onsubmit={(event) => {
+					event.preventDefault()
+					void sendInvite()
+				}}
+			>
+				<input type="email" bind:value={inviteEmail} placeholder="teammate@example.com" required />
+				<button class="buttonPrimary" type="submit" disabled={!canAdmin}>Invite</button>
+			</form>
+			{#if errorMessage}
+				<p class="status buttonDanger">{errorMessage}</p>
+			{/if}
+			{#if form?.message}
+				<p class="status buttonDanger">{form.message}</p>
+			{/if}
+		</section>
 
-	<section class="card dashboardCard layoutStack">
-		<h2>Join automatically by email domain</h2>
-		<p class="muted">
-			Anyone who signs up with a confirmed email at one of these domains is added to this group as a
-			player. Free mail domains such as gmail.com can't be used.
-		</p>
-		<form
-			class="layoutStack"
-			onsubmit={(event) => {
-				event.preventDefault()
-				void saveDomainSettings()
-			}}
-		>
-			<label class="layoutRow">
-				<input type="checkbox" bind:checked={autoApproveEnabled} disabled={!isOwner} />
-				<span>Add people with these domains automatically</span>
-			</label>
-			<label class="layoutStack">
-				<span>Domains (comma separated)</span>
-				<input bind:value={domainInput} placeholder="example.com, school.edu" disabled={!isOwner} />
-			</label>
-			<button class="buttonPrimary" type="submit" disabled={!isOwner}>
-				Save domain settings
-			</button>
-		</form>
-	</section>
+		<section class="card dashboardCard layoutStack">
+			<h2>Join automatically by email domain</h2>
+			<p class="muted">
+				Anyone who signs up with a confirmed email at one of these domains is added to this group as
+				a player. Free mail domains such as gmail.com can't be used.
+			</p>
+			<form
+				class="layoutStack"
+				onsubmit={(event) => {
+					event.preventDefault()
+					void saveDomainSettings()
+				}}
+			>
+				<label class="layoutRow">
+					<input type="checkbox" bind:checked={autoApproveEnabled} disabled={!isOwner} />
+					<span>Add people with these domains automatically</span>
+				</label>
+				<label class="layoutStack">
+					<span>Domains (comma separated)</span>
+					<input
+						bind:value={domainInput}
+						placeholder="example.com, school.edu"
+						disabled={!isOwner}
+					/>
+				</label>
+				<button class="buttonPrimary" type="submit" disabled={!isOwner}>
+					Save domain settings
+				</button>
+			</form>
+		</section>
+	{/if}
 </section>

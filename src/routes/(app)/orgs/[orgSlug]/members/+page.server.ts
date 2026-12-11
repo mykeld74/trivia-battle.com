@@ -30,7 +30,12 @@ export const load: PageServerLoad = async ({ params, request }) => {
 	`)
 
 	return {
-		org: { id: org.id, name: org.name, slug: org.slug, metadata: details?.metadata ?? null },
+		org: {
+			id: org.id,
+			name: org.name,
+			slug: org.slug,
+			metadata: org.role === 'owner' || org.role === 'admin' ? (details?.metadata ?? null) : null
+		},
 		currentUserRole: org.role,
 		currentUserId: session.user.id,
 		members: rows.rows as unknown as MemberRow[]

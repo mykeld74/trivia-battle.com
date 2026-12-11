@@ -23,6 +23,10 @@
 
 <svelte:head>
 	<title>Your profile · Trivia Battle</title>
+	<meta
+		name="description"
+		content="Update your name, photo, email, password, and the ways you sign in."
+	/>
 </svelte:head>
 
 <section class="page">

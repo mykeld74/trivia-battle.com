@@ -62,6 +62,16 @@
 		return { ...details, autoStartAt: toLocalTime(details.autoStartAt) }
 	}
 
+	const phaseTitle: Record<GamePhase, string> = {
+		lobby: 'Lobby',
+		question: 'Question',
+		reveal: 'Answer',
+		break: 'Between rounds',
+		finished: 'Final scores'
+	}
+	const roomDescription = $derived(
+		`A live trivia room for ${data.org.name}. Answer on your own screen while the score keeps up.`
+	)
 	const totalRounds = $derived(Math.max(1, data.game.rounds ?? 1))
 	const questionsPerRound = $derived(data.game.questionsPerRound ?? totalQuestions)
 	const roundSettings = $derived(
@@ -295,7 +305,8 @@
 </script>
 
 <svelte:head>
-	<title>Game room · {data.org.name} · Trivia Battle</title>
+	<title>{phaseTitle[phase]} · {data.org.name} · Trivia Battle</title>
+	<meta name="description" content={roomDescription} />
 </svelte:head>
 
 <section class="gamePage">
