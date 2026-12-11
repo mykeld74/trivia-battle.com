@@ -3,7 +3,6 @@
 
 	let { email, verified }: { email: string; verified: boolean } = $props()
 
-	let newEmail = $state('')
 	let busy = $state(false)
 	let message = $state<{ ok: boolean; text: string } | null>(null)
 
@@ -22,14 +21,6 @@
 			() => authClient.sendVerificationEmail({ email, callbackURL: '/profile' }),
 			`Confirmation link sent to ${email}.`
 		)
-
-	const changeEmail = () =>
-		attempt(
-			() => authClient.changeEmail({ newEmail: newEmail.trim(), callbackURL: '/profile' }),
-			verified
-				? `Check ${email} to approve the change, then confirm it from ${newEmail.trim()}.`
-				: `Check ${newEmail.trim()} for a confirmation link.`
-		)
 </script>
 
 <section class="card layoutStack" aria-labelledby="emailHeading">
@@ -46,19 +37,6 @@
 			Send confirmation link
 		</button>
 	{/if}
-	<form
-		class="layoutStack"
-		onsubmit={(event) => {
-			event.preventDefault()
-			void changeEmail()
-		}}
-	>
-		<label class="layoutStack">
-			<span>Change email to</span>
-			<input type="email" autocomplete="email" bind:value={newEmail} required />
-		</label>
-		<button class="buttonGhost" type="submit" disabled={busy}>Change email</button>
-	</form>
 	{#if message}
 		<p class="status {message.ok ? 'statusSuccess' : 'buttonDanger'}" role="status">
 			{message.text}

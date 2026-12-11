@@ -13,6 +13,7 @@ import { building } from '$app/environment'
 import { env } from '$env/dynamic/private'
 import { db } from './db'
 import { promoteIfListedAdmin } from './server/admin'
+import { joinGroupsForDomain } from './server/domain-join'
 import { sendAccountEmail } from './server/email'
 import { enabledSocialProviders } from './server/sign-in-methods'
 
@@ -59,18 +60,7 @@ export const auth = betterAuth({
 			})
 	},
 	user: {
-		additionalFields: { phone: { type: 'string', required: false } },
-		changeEmail: {
-			enabled: true,
-			sendChangeEmailConfirmation: ({ user, newEmail, url }) =>
-				sendAccountEmail({
-					to: user.email,
-					subject: 'Approve your new Trivia Battle email',
-					heading: 'Approve the email change',
-					body: `Your account's email is being changed to ${newEmail}. Approve it here; we'll then send a confirmation link to the new address.`,
-					action: { label: 'Approve change', url }
-				})
-		}
+		additionalFields: { phone: { type: 'string', required: false } }
 	},
 	account: {
 		accountLinking: { enabled: true, trustedProviders: ['google'] }
@@ -78,8 +68,18 @@ export const auth = betterAuth({
 	socialProviders: enabledSocialProviders(),
 	databaseHooks: {
 		user: {
-			create: { after: (user) => promoteIfListedAdmin(user) },
-			update: { after: (user) => promoteIfListedAdmin(user) }
+			create: {
+				after: async (user) => {
+					await promoteIfListedAdmin(user)
+					await joinGroupsForDomain(user)
+				}
+			},
+			update: {
+				after: async (user) => {
+					await promoteIfListedAdmin(user)
+					await joinGroupsForDomain(user)
+				}
+			}
 		}
 	},
 	plugins: [
@@ -87,7 +87,15 @@ export const auth = betterAuth({
 			allowUserToCreateOrganization: true,
 			membershipRequests: true,
 			ac,
-			roles
+			roles,
+			sendInvitationEmail: ({ email, inviter, organization, id }) =>
+				sendAccountEmail({
+					to: email,
+					subject: `Join ${organization.name} on Trivia Battle`,
+					heading: `You're invited to ${organization.name}`,
+					body: `${inviter.user.name || inviter.user.email} invited you to play trivia with ${organization.name}. Sign in or create an account with this email address to accept.`,
+					action: { label: 'View invitation', url: `${siteUrl.origin}/accept-invitation/${id}` }
+				})
 		}),
 		admin(),
 		passkey({ rpID: siteUrl.hostname, rpName: 'Trivia Battle', origin: siteUrl.origin })

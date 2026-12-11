@@ -28,7 +28,7 @@
 	"ratelimits": [
 		// Picture uploads and removals: per signed-in user
 		{ "name": "UPLOAD_LIMITER", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
-		// Sign-up, password reset, confirmation and email-change requests: per IP and endpoint
+		// Sign-up, password reset and confirmation requests: per IP and endpoint
 		{ "name": "EMAIL_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } }
 	],
 	"observability": { "enabled": true }

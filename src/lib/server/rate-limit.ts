@@ -13,8 +13,7 @@ export async function withinLimit(limiter: RateLimit | undefined, key: string): 
 const EMAIL_SENDING_PATHS = new Set([
 	'/api/auth/sign-up/email',
 	'/api/auth/request-password-reset',
-	'/api/auth/send-verification-email',
-	'/api/auth/change-email'
+	'/api/auth/send-verification-email'
 ])
 
 export function emailLimitKey(request: Request, url: URL): string | null {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import { authClient } from '$lib/auth-client'
+	import { isPublicMailDomain, parseDomains } from '$lib/email-domains'
 
 	type MemberRow = {
 		id: string
@@ -35,11 +36,6 @@
 	const canAdmin = $derived(adminRoles.has(data.currentUserRole))
 	const isOwner = $derived(data.currentUserRole === 'owner')
 
-	function getEmailDomain(email: string): string {
-		const parts = email.toLowerCase().split('@')
-		return parts.length === 2 ? parts[1] : ''
-	}
-
 	function parseMetadata() {
 		try {
 			if (!data.org.metadata) return
@@ -58,10 +54,13 @@
 	async function saveDomainSettings() {
 		if (!isOwner) return
 		errorMessage = ''
-		autoApproveDomains = domainInput
-			.split(',')
-			.map((domain) => domain.trim().toLowerCase())
-			.filter(Boolean)
+		autoApproveDomains = parseDomains(domainInput)
+		const publicDomain = autoApproveDomains.find(isPublicMailDomain)
+		if (publicDomain) {
+			errorMessage = `${publicDomain} is open to anyone, so it can't be used to join automatically.`
+			return
+		}
+		domainInput = autoApproveDomains.join(', ')
 
 		const result = await authClient.organization.update({
 			data: {
@@ -74,20 +73,6 @@
 		if (result.error) {
 			errorMessage = result.error.message ?? 'Could not save domain settings'
 		}
-	}
-
-	async function autoApprovePendingRequests() {
-		if (!autoApproveEnabled || autoApproveDomains.length === 0) return
-
-		const matchingInvitations = invitations.filter((invite) =>
-			autoApproveDomains.includes(getEmailDomain(invite.email))
-		)
-		if (matchingInvitations.length === 0) return
-
-		for (const invite of matchingInvitations) {
-			await authClient.organization.acceptInvitation({ invitationId: invite.id })
-		}
-		await loadMembers()
 	}
 
 	async function loadMembers() {
@@ -105,8 +90,6 @@
 			const all = invitationsResult.data as unknown as InvitationRow[]
 			invitations = all.filter((row) => row.status === 'pending')
 		}
-
-		await autoApprovePendingRequests()
 	}
 
 	async function approveMembership(invitationId: string) {
@@ -235,8 +218,11 @@
 	</section>
 
 	<section class="card dashboardCard layoutStack">
-		<h2>Domain auto-approval</h2>
-		<p class="muted">Owner can set domains that are auto-approved for pending requests.</p>
+		<h2>Join automatically by email domain</h2>
+		<p class="muted">
+			Anyone who signs up with a confirmed email at one of these domains is added to this group as a
+			player. Free mail domains such as gmail.com can't be used.
+		</p>
 		<form
 			class="layoutStack"
 			onsubmit={(event) => {
@@ -246,7 +232,7 @@
 		>
 			<label class="layoutRow">
 				<input type="checkbox" bind:checked={autoApproveEnabled} disabled={!isOwner} />
-				<span>Enable auto-approval by domain</span>
+				<span>Add people with these domains automatically</span>
 			</label>
 			<label class="layoutStack">
 				<span>Domains (comma separated)</span>

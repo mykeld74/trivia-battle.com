@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation'
+	import { page } from '$app/state'
+	import { safeNext } from '$lib/next-url'
 	import { resolve } from '$app/paths'
 	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
 	import { signUp } from '$lib/auth-client'
@@ -8,6 +10,7 @@
 
 	let { data } = $props()
 
+	const next = $derived(safeNext(page.url.searchParams.get('next')))
 	let name = $state('')
 	let email = $state('')
 	let password = $state('')
@@ -21,7 +24,7 @@
 			name,
 			email,
 			password,
-			callbackURL: '/dashboard'
+			callbackURL: next
 		})
 		isSubmitting = false
 
@@ -30,7 +33,8 @@
 			return
 		}
 		// Sign-up signs the user in but, unlike sign-in, does not redirect on its own.
-		await goto(resolve('/dashboard'))
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		await goto(next)
 	}
 </script>
 
@@ -53,7 +57,7 @@
 			<h1>Create account</h1>
 			<p class="muted">Already registered? <a href={resolve('/login')}>Log in</a></p>
 		</div>
-		<SocialSignIn google={data.signInMethods.google} />
+		<SocialSignIn google={data.signInMethods.google} callbackURL={next} />
 		<label class="layoutStack">
 			<span>Name</span>
 			<input autocomplete="name" bind:value={name} required />

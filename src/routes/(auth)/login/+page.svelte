@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import { goto } from '$app/navigation'
+	import { page } from '$app/state'
+	import { safeNext } from '$lib/next-url'
 	import { resolve } from '$app/paths'
 	import { authClient, signIn } from '$lib/auth-client'
 	import AuthShell from '$lib/components/auth/AuthShell.svelte'
@@ -8,6 +10,7 @@
 
 	let { data } = $props()
 
+	const next = $derived(safeNext(page.url.searchParams.get('next')))
 	let email = $state('')
 	let password = $state('')
 	let errorMessage = $state('')
@@ -16,7 +19,7 @@
 	async function submitLogin() {
 		errorMessage = ''
 		isSubmitting = true
-		const result = await signIn.email({ email, password, callbackURL: '/dashboard' })
+		const result = await signIn.email({ email, password, callbackURL: next })
 		isSubmitting = false
 		if (result.error) errorMessage = result.error.message ?? 'Login failed'
 	}
@@ -30,7 +33,8 @@
 			if (!autoFill) errorMessage = result.error.message ?? 'Passkey sign-in failed'
 			return
 		}
-		await goto(resolve('/dashboard'))
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		await goto(next)
 	}
 
 	onMount(() => {
@@ -59,7 +63,7 @@
 			<h1>Log in</h1>
 			<p class="muted">New here? <a href={resolve('/register')}>Create an account</a></p>
 		</div>
-		<SocialSignIn google={data.signInMethods.google} />
+		<SocialSignIn google={data.signInMethods.google} callbackURL={next} />
 		<label class="layoutStack">
 			<span>Email</span>
 			<input type="email" autocomplete="username webauthn" bind:value={email} required />
