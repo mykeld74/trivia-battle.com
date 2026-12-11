@@ -15,9 +15,17 @@
 	"workers_dev": true,
 	"preview_urls": true,
 	"vars": {
-		"BETTER_AUTH_URL": "https://trivia-battle.com"
+		"BETTER_AUTH_URL": "https://trivia-battle.com",
+		// Redirect http:// to https:// and send HSTS. Local dev and `pnpm preview` turn it off.
+		"HTTPS_ONLY": "true",
+		// Verified addresses that become site admins (comma separated)
+		"ADMIN_EMAILS": "mike@bigbearded.dev",
+		"EMAIL_FROM": "Trivia Battle <no-reply@trivia-battle.com>"
 	},
+	// Profile pictures, served from /avatars/<key>. Local dev uses an emulated bucket.
+	"r2_buckets": [{ "binding": "AVATARS", "bucket_name": "trivia-battle-avatars" }],
 	"observability": { "enabled": true }
 	// Secrets, set once with `pnpm exec wrangler secret put <NAME>`:
-	// DATABASE_URL, BETTER_AUTH_SECRET, PARTYKIT_INTERNAL_SECRET (same value as the game server's)
+	// DATABASE_URL, BETTER_AUTH_SECRET, PARTYKIT_INTERNAL_SECRET (same value as the game server's),
+	// RESEND_API_KEY, and optionally GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (turns on Google sign-in).
 }

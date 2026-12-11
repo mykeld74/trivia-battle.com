@@ -11,13 +11,16 @@
 	let isSigningOut = $state(false)
 	let theme = $state<'light' | 'dark'>('dark')
 
-	type NavHref = '/dashboard' | '/orgs' | '/question-preview'
+	type NavHref = '/dashboard' | '/orgs' | '/question-preview' | '/admin'
 
-	const navItems: Array<{ href: NavHref; label: string }> = [
+	const navItems: Array<{ href: NavHref; label: string }> = $derived([
 		{ href: '/dashboard', label: 'Dashboard' },
 		{ href: '/orgs', label: 'Groups' },
-		{ href: '/question-preview', label: 'Question preview' }
-	]
+		{ href: '/question-preview', label: 'Question preview' },
+		...(data.user.role === 'admin' && data.user.emailVerified
+			? [{ href: '/admin' as const, label: 'Admin' }]
+			: [])
+	])
 
 	const displayName = $derived(data.user.name ?? data.user.email ?? 'Player')
 	const initials = $derived(
@@ -102,10 +105,19 @@
 						</svg>
 					{/if}
 				</button>
-				<span class="userBadge">
-					<span class="avatar" aria-hidden="true">{initials}</span>
+				<a
+					class="userBadge"
+					href={resolve('/profile')}
+					aria-current={isActive('/profile') ? 'page' : undefined}
+					title="Your profile"
+				>
+					{#if data.user.image}
+						<img class="avatar" src={data.user.image} alt="" width="40" height="40" />
+					{:else}
+						<span class="avatar" aria-hidden="true">{initials}</span>
+					{/if}
 					<span class="userName">{displayName}</span>
-				</span>
+				</a>
 				<button
 					class="iconButton"
 					type="button"

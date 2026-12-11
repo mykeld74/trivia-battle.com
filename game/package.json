@@ -3,8 +3,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "wrangler dev --port 1999",
-		"dev:local": "wrangler dev --port 1999 --var APP_URL:${SVELTEKIT_INTERNAL_URL:-http://localhost:5173} --var MIN_PLAYERS:1 --var PARTYKIT_INTERNAL_SECRET:${PARTYKIT_INTERNAL_SECRET}",
+		"dev": "wrangler dev --port 1999 --var HTTPS_ONLY:false",
+		"dev:local": "wrangler dev --port 1999 --var APP_URL:${SVELTEKIT_INTERNAL_URL:-http://localhost:5173} --var MIN_PLAYERS:1 --var PARTYKIT_INTERNAL_SECRET:${PARTYKIT_INTERNAL_SECRET} --var HTTPS_ONLY:false",
 		"deploy": "wrangler deploy",
 		"types": "wrangler types",
 		"check": "tsc --noEmit",
