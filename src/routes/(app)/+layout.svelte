@@ -11,12 +11,11 @@
 	let isSigningOut = $state(false)
 	let theme = $state<'light' | 'dark'>('dark')
 
-	type NavHref = '/dashboard' | '/orgs' | '/question-preview' | '/admin'
+	type NavHref = '/dashboard' | '/orgs' | '/admin'
 
 	const navItems: Array<{ href: NavHref; label: string }> = $derived([
 		{ href: '/dashboard', label: 'Dashboard' },
 		{ href: '/orgs', label: 'Groups' },
-		{ href: '/question-preview', label: 'Question preview' },
 		...(data.user.role === 'admin' && data.user.emailVerified
 			? [{ href: '/admin' as const, label: 'Admin' }]
 			: [])
