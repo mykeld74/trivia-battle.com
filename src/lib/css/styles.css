@@ -576,6 +576,15 @@ td:first-child {
 	color: var(--textSoft);
 }
 
+a.userBadge:hover,
+a.userBadge[aria-current='page'] {
+	color: var(--text);
+}
+
+img.avatar {
+	object-fit: cover;
+}
+
 .avatar {
 	width: 40px;
 	height: 40px;

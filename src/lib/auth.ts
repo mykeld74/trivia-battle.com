@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth/minimal'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { organization } from 'better-auth/plugins'
+import { admin, organization } from 'better-auth/plugins'
+import { passkey } from '@better-auth/passkey'
 import { createAccessControl } from 'better-auth/plugins/access'
 import {
 	adminAc,
@@ -10,6 +11,9 @@ import {
 } from 'better-auth/plugins/organization/access'
 import { env } from '$env/dynamic/private'
 import { db } from './db'
+import { promoteIfListedAdmin } from './server/admin'
+import { sendAccountEmail } from './server/email'
+import { enabledSocialProviders } from './server/sign-in-methods'
 
 // Admins can stand in for the owner, but only the owner decides who is an admin:
 // the default admin role is copied without permission to change member roles.
@@ -20,17 +24,69 @@ const roles = {
 	member: ac.newRole(memberAc.statements)
 }
 
+const siteUrl = new URL(env.BETTER_AUTH_URL || 'http://localhost:5173')
+
 export const auth = betterAuth({
 	database: drizzleAdapter(db, { provider: 'pg' }),
-	baseURL: env.BETTER_AUTH_URL,
+	baseURL: siteUrl.origin,
 	secret: env.BETTER_AUTH_SECRET,
-	emailAndPassword: { enabled: true },
+	emailAndPassword: {
+		enabled: true,
+		minPasswordLength: 8,
+		revokeSessionsOnPasswordReset: true,
+		sendResetPassword: ({ user, url }) =>
+			sendAccountEmail({
+				to: user.email,
+				subject: 'Reset your Trivia Battle password',
+				heading: 'Reset your password',
+				body: 'Someone (hopefully you) asked to reset the password for this account. The link works for one hour.',
+				action: { label: 'Choose a new password', url }
+			})
+	},
+	emailVerification: {
+		sendOnSignUp: true,
+		autoSignInAfterVerification: true,
+		sendVerificationEmail: ({ user, url }) =>
+			sendAccountEmail({
+				to: user.email,
+				subject: 'Confirm your email for Trivia Battle',
+				heading: 'Confirm your email',
+				body: `Hi ${user.name || 'there'}, confirm this address so you can recover your account if you ever lose your password.`,
+				action: { label: 'Confirm email', url }
+			})
+	},
+	user: {
+		additionalFields: { phone: { type: 'string', required: false } },
+		changeEmail: {
+			enabled: true,
+			sendChangeEmailConfirmation: ({ user, newEmail, url }) =>
+				sendAccountEmail({
+					to: user.email,
+					subject: 'Approve your new Trivia Battle email',
+					heading: 'Approve the email change',
+					body: `Your account's email is being changed to ${newEmail}. Approve it here; we'll then send a confirmation link to the new address.`,
+					action: { label: 'Approve change', url }
+				})
+		}
+	},
+	account: {
+		accountLinking: { enabled: true, trustedProviders: ['google'] }
+	},
+	socialProviders: enabledSocialProviders(),
+	databaseHooks: {
+		user: {
+			create: { after: (user) => promoteIfListedAdmin(user) },
+			update: { after: (user) => promoteIfListedAdmin(user) }
+		}
+	},
 	plugins: [
 		organization({
 			allowUserToCreateOrganization: true,
 			membershipRequests: true,
 			ac,
 			roles
-		})
+		}),
+		admin(),
+		passkey({ rpID: siteUrl.hostname, rpName: 'Trivia Battle', origin: siteUrl.origin })
 	]
 })

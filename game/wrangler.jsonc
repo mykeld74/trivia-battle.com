@@ -14,7 +14,9 @@
 	"routes": [{ "pattern": "game.trivia-battle.com", "custom_domain": true }],
 	"vars": {
 		"APP_URL": "https://trivia-battle.com",
-		"MIN_PLAYERS": "2"
+		"MIN_PLAYERS": "2",
+		// Redirect http:// and ws:// to https:// and wss://. The dev scripts turn it off.
+		"HTTPS_ONLY": "true"
 	},
 	// To keep calls to the website inside Cloudflare instead of going over the internet, bind the
 	// website's Worker here once it is deployed:

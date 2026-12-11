@@ -10,7 +10,7 @@
 		"test:multiplayer": "cd game && pnpm test:multiplayer",
 		"dev:all": "pnpm exec concurrently -k -n app,party -c blue,magenta \"pnpm dev\" \"pnpm dev:party\"",
 		"build": "wrangler types --check && vite build",
-		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
+		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173 --var HTTPS_ONLY:false",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
@@ -31,6 +31,7 @@
 	},
 	"devDependencies": {
 		"@better-auth/cli": "~1.4.21",
+		"@better-auth/passkey": "1.4.22",
 		"@eslint/compat": "^2.0.4",
 		"@eslint/js": "^10.0.1",
 		"@neondatabase/serverless": "^1.0.2",

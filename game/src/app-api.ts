@@ -11,6 +11,8 @@ export type GameEnv = {
 	APP?: Fetcher
 	/** Website origin, used when there is no APP binding (e.g. local dev). */
 	APP_URL?: string
+	/** "true" on the live game server: http:// and ws:// requests are redirected to https://. */
+	HTTPS_ONLY?: string
 	PARTYKIT_INTERNAL_SECRET: string
 	/** Fewest connected players needed to start (default 2; set 1 for solo testing). */
 	MIN_PLAYERS?: string
