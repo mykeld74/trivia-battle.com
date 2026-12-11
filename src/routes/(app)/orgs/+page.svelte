@@ -1,14 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
 	import { onMount } from 'svelte'
+	import { enhance } from '$app/forms'
 	import { authClient } from '$lib/auth-client'
-	import { slugify } from '$lib/utils/slugify'
 
 	let organizations = $state<Array<{ id: string; name: string; slug: string }>>([])
-	let orgName = $state('')
-	let orgSlug = $state('')
-	let isSlugManuallyEdited = $state(false)
-	let errorMessage = $state('')
+	let { form } = $props()
 
 	async function loadOrgs() {
 		const result = await authClient.organization.list()
@@ -17,30 +14,8 @@
 		}
 	}
 
-	async function createOrg() {
-		errorMessage = ''
-		const result = await authClient.organization.create({
-			name: orgName,
-			slug: orgSlug
-		})
-		if (result.error) {
-			errorMessage = result.error.message ?? 'Could not create org'
-			return
-		}
-		orgName = ''
-		orgSlug = ''
-		isSlugManuallyEdited = false
-		await loadOrgs()
-	}
-
 	onMount(() => {
 		void loadOrgs()
-	})
-
-	$effect(() => {
-		if (!isSlugManuallyEdited) {
-			orgSlug = slugify(orgName)
-		}
 	})
 </script>
 
@@ -58,10 +33,6 @@
 		<p class="muted">Create or open an organization workspace.</p>
 	</div>
 
-	{#if errorMessage}
-		<p class="status buttonDanger">{errorMessage}</p>
-	{/if}
-
 	<div class="layoutGridCards">
 		{#each organizations as org (org.id)}
 			<a class="card layoutStack" href={resolve('/(app)/orgs/[orgSlug]', { orgSlug: org.slug })}>
@@ -74,30 +45,26 @@
 	<section class="card layoutStack">
 		<h2>Create Organization</h2>
 		<form
+			method="POST"
+			action="?/create"
 			class="layoutStack"
-			onsubmit={(event) => {
-				event.preventDefault()
-				void createOrg()
-			}}
+			use:enhance={() =>
+				async ({ result, update }) => {
+					await update()
+					if (result.type === 'success') await loadOrgs()
+				}}
 		>
 			<label class="layoutStack">
 				<span>Name</span>
-				<input bind:value={orgName} required />
-			</label>
-			<label class="layoutStack">
-				<span>Slug</span>
-				<input
-					bind:value={orgSlug}
-					required
-					oninput={() => {
-						isSlugManuallyEdited = true
-					}}
-				/>
+				<input name="name" required maxlength="80" />
 			</label>
 			<div class="layoutRow">
 				<button class="buttonPrimary" type="submit">Create</button>
-				<span class="muted">Slug auto-generates from name.</span>
+				<span class="muted">The short link is made from the name.</span>
 			</div>
 		</form>
+		{#if form?.message}
+			<p class="status buttonDanger">{form.message}</p>
+		{/if}
 	</section>
 </section>
