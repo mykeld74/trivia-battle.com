@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		SELECT o.id, o.name, o.slug, m.role
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
-		WHERE o.slug = ${params.orgSlug} AND m.user_id = ${session.user.id}
+		WHERE o.slug = ${params.orgSlug} AND m.user_id = ${session.user.id} AND m.suspended = false
 		LIMIT 1
 	`)
 	const org = orgResult.rows[0] as

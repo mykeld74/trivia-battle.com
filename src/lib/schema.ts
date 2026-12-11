@@ -4,6 +4,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	unique,
@@ -110,3 +111,14 @@ export const seasons = pgTable(
 )
 
 export * from './auth-schema'
+
+/** People an admin removed from a group, so domain auto-join doesn't quietly add them back. */
+export const groupExclusion = pgTable(
+	'group_exclusion',
+	{
+		organizationId: text('organization_id').notNull(),
+		userId: text('user_id').notNull(),
+		createdAt: timestamp('created_at').defaultNow().notNull()
+	},
+	(table) => [primaryKey({ columns: [table.organizationId, table.userId] })]
+)

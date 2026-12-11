@@ -25,16 +25,19 @@ export async function requireOrgMember(request: Request, orgSlug: string) {
 	}
 
 	const result = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, m.role
+		SELECT o.id, o.name, o.slug, m.role, m.suspended
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
 		WHERE o.slug = ${orgSlug} AND m.user_id = ${session.user.id}
 		LIMIT 1
 	`)
 
-	const org = result.rows[0] as OrgMembership | undefined
+	const org = result.rows[0] as (OrgMembership & { suspended: boolean }) | undefined
 	if (!org) {
 		throw error(404, 'Group not found')
+	}
+	if (org.suspended) {
+		throw error(403, 'Your access to this group is suspended. Ask a group owner.')
 	}
 
 	return { session, org }

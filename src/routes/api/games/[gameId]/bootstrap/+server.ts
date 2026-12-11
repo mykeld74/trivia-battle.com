@@ -39,10 +39,13 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	}
 
 	const membership = await db.execute(sql`
-		SELECT role FROM member
+		SELECT role, suspended FROM member
 		WHERE organization_id = ${game.orgId} AND user_id = ${sessionUser.userId}
 		LIMIT 1
 	`)
+	if (membership.rows[0]?.suspended) {
+		return json({ error: 'Suspended from this group' }, { status: 403 })
+	}
 	const role = String(membership.rows[0]?.role ?? '')
 
 	return json({

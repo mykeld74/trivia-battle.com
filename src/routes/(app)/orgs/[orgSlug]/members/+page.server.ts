@@ -1,31 +1,93 @@
+import { error, fail } from '@sveltejs/kit'
+import { and, eq, sql } from 'drizzle-orm'
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
-import { sql } from 'drizzle-orm'
-import { error } from '@sveltejs/kit'
-import type { PageServerLoad } from './$types'
+import { groupExclusion, member } from '$lib/schema'
+import { requireOrgMember } from '$lib/server/org-access'
+import type { Actions, PageServerLoad } from './$types'
+
+export type MemberRow = {
+	id: string
+	userId: string
+	name: string | null
+	email: string
+	role: string
+	suspended: boolean
+}
 
 export const load: PageServerLoad = async ({ params, request }) => {
-	const session = await auth.api.getSession({ headers: request.headers })
-	if (!session) {
-		throw error(401, 'Unauthorized')
-	}
+	const { session, org } = await requireOrgMember(request, params.orgSlug)
+	const [details] = (
+		await db.execute(sql`SELECT metadata FROM organization WHERE id = ${org.id} LIMIT 1`)
+	).rows as { metadata: string | null }[]
 
-	const orgResult = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, o.metadata, m.role
-		FROM organization o
-		INNER JOIN member m ON m.organization_id = o.id
-		WHERE o.slug = ${params.orgSlug} AND m.user_id = ${session.user.id}
-		LIMIT 1
+	const rows = await db.execute(sql`
+		SELECT m.id, m.user_id AS "userId", u.name, u.email, m.role, m.suspended
+		FROM member m
+		INNER JOIN "user" u ON u.id = m.user_id
+		WHERE m.organization_id = ${org.id}
+		ORDER BY m.created_at ASC
 	`)
-	const org = orgResult.rows[0] as
-		| { id: string; name: string; slug: string; metadata: string | null; role: string }
-		| undefined
-	if (!org) {
-		throw error(404, 'Organization not found')
-	}
 
 	return {
-		org,
-		currentUserRole: org.role
+		org: { id: org.id, name: org.name, slug: org.slug, metadata: details?.metadata ?? null },
+		currentUserRole: org.role,
+		currentUserId: session.user.id,
+		members: rows.rows as unknown as MemberRow[]
+	}
+}
+
+/**
+ * Owners and admins manage players; only owners manage admins, and nobody manages an owner or
+ * themselves. Form actions skip layout loads, so every action checks again.
+ */
+async function requireManageable(request: Request, params: { orgSlug: string }, memberId: string) {
+	const { session, org } = await requireOrgMember(request, params.orgSlug)
+	if (org.role !== 'owner' && org.role !== 'admin')
+		throw error(403, 'Only owners and admins can do that')
+	const [target] = await db
+		.select({ id: member.id, userId: member.userId, role: member.role })
+		.from(member)
+		.where(and(eq(member.id, memberId), eq(member.organizationId, org.id)))
+		.limit(1)
+	if (!target) throw error(404, 'Member not found')
+	if (target.userId === session.user.id) throw error(400, "You can't do that to yourself")
+	if (target.role === 'owner') throw error(403, "Owners can't be suspended or removed")
+	if (target.role === 'admin' && org.role !== 'owner') {
+		throw error(403, 'Only the owner can manage admins')
+	}
+	return { org, target }
+}
+
+const memberIdOf = async (request: Request) =>
+	String((await request.clone().formData()).get('memberId') ?? '')
+
+export const actions: Actions = {
+	suspend: async ({ request, params }) => {
+		const { target } = await requireManageable(request, params, await memberIdOf(request))
+		await db.update(member).set({ suspended: true }).where(eq(member.id, target.id))
+		return { done: 'suspended' }
+	},
+	unsuspend: async ({ request, params }) => {
+		const { target } = await requireManageable(request, params, await memberIdOf(request))
+		await db.update(member).set({ suspended: false }).where(eq(member.id, target.id))
+		return { done: 'unsuspended' }
+	},
+	remove: async ({ request, params }) => {
+		const { org, target } = await requireManageable(request, params, await memberIdOf(request))
+		try {
+			await auth.api.removeMember({
+				body: { memberIdOrEmail: target.id, organizationId: org.id },
+				headers: request.headers
+			})
+		} catch {
+			return fail(400, { message: 'Could not remove that member.' })
+		}
+		// Keeps domain auto-join from adding them straight back.
+		await db
+			.insert(groupExclusion)
+			.values({ organizationId: org.id, userId: target.userId })
+			.onConflictDoNothing()
+		return { done: 'removed' }
 	}
 }

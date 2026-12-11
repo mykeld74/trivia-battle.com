@@ -1,14 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
+	import { enhance } from '$app/forms'
+	import { invalidateAll } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
 	import { isPublicMailDomain, parseDomains } from '$lib/email-domains'
-
-	type MemberRow = {
-		id: string
-		userId: string
-		role: string
-		user?: { id: string; name?: string | null; email?: string | null }
-	}
 
 	type InvitationRow = {
 		id: string
@@ -22,9 +17,8 @@
 		autoApproveDomains?: string[]
 	}
 
-	let { data } = $props()
+	let { data, form } = $props()
 
-	let members = $state<MemberRow[]>([])
 	let invitations = $state<InvitationRow[]>([])
 	let inviteEmail = $state('')
 	let domainInput = $state('')
@@ -32,9 +26,16 @@
 	let autoApproveDomains = $state<string[]>([])
 	let errorMessage = $state('')
 
+	const members = $derived(data.members)
 	const adminRoles = new Set(['owner', 'admin'])
 	const canAdmin = $derived(adminRoles.has(data.currentUserRole))
 	const isOwner = $derived(data.currentUserRole === 'owner')
+
+	// Owners can't be touched, only the owner manages admins, and nobody manages themselves.
+	function canManageMember(row: { userId: string; role: string }): boolean {
+		if (!canAdmin || row.role === 'owner' || row.userId === data.currentUserId) return false
+		return row.role !== 'admin' || isOwner
+	}
 
 	function parseMetadata() {
 		try {
@@ -76,19 +77,15 @@
 	}
 
 	async function loadMembers() {
-		const membersResult = await authClient.organization.listMembers({
-			query: { organizationId: data.org.id }
-		})
-		if (!membersResult.error && membersResult.data) {
-			members = membersResult.data.members as unknown as MemberRow[]
-		}
-
 		const invitationsResult = await authClient.organization.listInvitations({
 			query: { organizationId: data.org.id }
 		})
 		if (!invitationsResult.error && invitationsResult.data) {
 			const all = invitationsResult.data as unknown as InvitationRow[]
-			invitations = all.filter((row) => row.status === 'pending')
+			const memberEmails = new Set(data.members.map((row) => row.email.toLowerCase()))
+			invitations = all.filter(
+				(row) => row.status === 'pending' && !memberEmails.has(row.email.toLowerCase())
+			)
 		}
 	}
 
@@ -114,7 +111,7 @@
 			return
 		}
 		inviteEmail = ''
-		await loadMembers()
+		await invalidateAll()
 	}
 
 	const roleLabels: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Player' }
@@ -157,10 +154,11 @@
 		<ul class="layoutStack">
 			{#each members as member (member.id)}
 				<li class="layoutRow">
-					<strong>{member.user?.name ?? member.user?.email ?? member.userId}</strong>
+					<strong>{member.name ?? member.email}</strong>
 					<span class="status" class:statusSuccess={member.role !== 'member'}>
 						{roleLabels[member.role] ?? member.role}
 					</span>
+					{#if member.suspended}<span class="status buttonDanger">Suspended</span>{/if}
 					{#if isOwner && member.role !== 'owner'}
 						{#if member.role === 'admin'}
 							<button class="buttonGhost" onclick={() => void setAdmin(member.id, false)}>
@@ -171,6 +169,37 @@
 								Make admin
 							</button>
 						{/if}
+					{/if}
+					{#if canManageMember(member)}
+						<form method="POST" use:enhance class="layoutRow">
+							<input type="hidden" name="memberId" value={member.id} />
+							{#if member.suspended}
+								<button class="buttonGhost" formaction="?/unsuspend">Restore access</button>
+							{:else}
+								<button
+									class="buttonGhost"
+									formaction="?/suspend"
+									onclick={(event) => {
+										if (!confirm(`Suspend ${member.name ?? member.email} from this group?`)) {
+											event.preventDefault()
+										}
+									}}
+								>
+									Suspend
+								</button>
+							{/if}
+							<button
+								class="buttonDanger"
+								formaction="?/remove"
+								onclick={(event) => {
+									if (!confirm(`Remove ${member.name ?? member.email} from this group?`)) {
+										event.preventDefault()
+									}
+								}}
+							>
+								Remove
+							</button>
+						</form>
 					{/if}
 				</li>
 			{/each}
@@ -214,6 +243,9 @@
 		</form>
 		{#if errorMessage}
 			<p class="status buttonDanger">{errorMessage}</p>
+		{/if}
+		{#if form?.message}
+			<p class="status buttonDanger">{form.message}</p>
 		{/if}
 	</section>
 

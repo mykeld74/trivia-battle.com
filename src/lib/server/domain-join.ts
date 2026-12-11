@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from '$lib/db'
 import { emailDomain, isPublicMailDomain } from '$lib/email-domains'
-import { member, organization } from '$lib/schema'
+import { groupExclusion, invitation, member, organization } from '$lib/schema'
 
 type JoinCandidate = { id: string; email: string; emailVerified: boolean }
 type DomainSettings = { autoApproveEnabled?: boolean; autoApproveDomains?: string[] }
@@ -35,6 +35,12 @@ export async function joinGroupsForDomain(user: JoinCandidate): Promise<void> {
 			.where(and(eq(member.organizationId, group.id), eq(member.userId, user.id)))
 			.limit(1)
 		if (existing) continue
+		const [excluded] = await db
+			.select({ userId: groupExclusion.userId })
+			.from(groupExclusion)
+			.where(and(eq(groupExclusion.organizationId, group.id), eq(groupExclusion.userId, user.id)))
+			.limit(1)
+		if (excluded) continue
 		await db.insert(member).values({
 			id: crypto.randomUUID(),
 			organizationId: group.id,
@@ -42,5 +48,16 @@ export async function joinGroupsForDomain(user: JoinCandidate): Promise<void> {
 			role: 'member',
 			createdAt: new Date()
 		})
+		// Their earlier request or invitation to this group is settled now.
+		await db
+			.update(invitation)
+			.set({ status: 'accepted' })
+			.where(
+				and(
+					eq(invitation.organizationId, group.id),
+					eq(invitation.status, 'pending'),
+					sql`lower(${invitation.email}) = ${user.email.toLowerCase()}`
+				)
+			)
 	}
 }

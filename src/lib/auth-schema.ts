@@ -106,6 +106,8 @@ export const member = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		role: text('role').default('member').notNull(),
+		// A suspended member stays listed but can't open the group, play or appear in game setup.
+		suspended: boolean('suspended').default(false).notNull(),
 		createdAt: timestamp('created_at').notNull()
 	},
 	(table) => [

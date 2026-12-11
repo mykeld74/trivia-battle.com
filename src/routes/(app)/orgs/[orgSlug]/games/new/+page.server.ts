@@ -66,7 +66,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
 			SELECT u.id, u.name, u.email, m.role
 			FROM member m
 			INNER JOIN "user" u ON u.id = m.user_id
-			WHERE m.organization_id = ${org.id}
+			WHERE m.organization_id = ${org.id} AND m.suspended = false
 			ORDER BY u.name ASC
 		`),
 		getQuestionCategories(),

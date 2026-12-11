@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit'
 import { and, eq } from 'drizzle-orm'
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
-import { invitation, organization } from '$lib/schema'
+import { groupExclusion, invitation, organization } from '$lib/schema'
 import type { Actions, PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ params, request, url }) => {
@@ -53,6 +53,23 @@ export const actions: Actions = {
 	accept: async (event) => {
 		const failure = await respond(event, true)
 		if (failure) return failure
+		// Accepting an invitation is a deliberate return, so lift any earlier removal.
+		const [accepted] = await db
+			.select({ orgId: invitation.organizationId })
+			.from(invitation)
+			.where(eq(invitation.id, event.params.invitationId))
+			.limit(1)
+		const session = await auth.api.getSession({ headers: event.request.headers })
+		if (accepted && session) {
+			await db
+				.delete(groupExclusion)
+				.where(
+					and(
+						eq(groupExclusion.organizationId, accepted.orgId),
+						eq(groupExclusion.userId, session.user.id)
+					)
+				)
+		}
 		const [row] = await db
 			.select({ slug: organization.slug })
 			.from(invitation)
