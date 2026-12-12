@@ -87,4 +87,17 @@
 	.segment.hard.on {
 		background: var(--flame);
 	}
+
+	/* Phones: let the three buttons shrink, with the points under each name. */
+	@container (max-width: 22rem) {
+		.segments {
+			min-width: 0;
+		}
+
+		.segment {
+			flex-direction: column;
+			gap: 0.15rem;
+			padding-inline: 0.25rem;
+		}
+	}
 </style>

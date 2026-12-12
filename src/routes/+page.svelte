@@ -66,7 +66,7 @@
 
 	<section id="categories" class="band">
 		<ul class="wrap categoryList">
-			{#each ['History', 'Science', 'Geography', 'Music', 'Movies & TV', 'Sports', 'Entertainment', 'General Knowledge', 'Star Wars'] as category, i (category)}
+			{#each ['History', 'Science', 'Geography', 'Music', 'Movies & TV', 'Sports', 'Entertainment', 'General Knowledge', 'Video Games', 'Star Wars', 'Books & Art', 'Animals', 'Mythology'] as category, i (category)}
 				{#if i > 0}<li class="star" aria-hidden="true">✦</li>{/if}
 				<li>{category}</li>
 			{/each}
@@ -89,7 +89,7 @@
 				<h3>Pick the round</h3>
 				<p>
 					Choose a category and difficulty, or mix them up. Questions are drawn from a bank of more
-					than 2,000.
+					than 6,500.
 				</p>
 			</li>
 			<li style="--stepColor: var(--cyan)">

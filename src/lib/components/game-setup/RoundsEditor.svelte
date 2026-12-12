@@ -54,7 +54,11 @@
 					<DifficultyPicker bind:selected={round.difficulties} label={`${name} difficulty`} />
 				</span>
 				<span class="supply" role="cell" aria-live="polite">
-					<strong>{availableFor(availability, round)}</strong>
+					<span
+						><strong>{availableFor(availability, round)}</strong><span class="unit">
+							questions available</span
+						></span
+					>
 					{#if short}<em>Not enough</em>{/if}
 				</span>
 			</div>
@@ -78,6 +82,8 @@
 	.rounds {
 		display: grid;
 		gap: 1rem;
+		/* The card is often much narrower than the window, so size the table by its own width. */
+		container-type: inline-size;
 	}
 
 	.table {
@@ -140,6 +146,13 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Only needed once the column heading is hidden. */
+	.unit {
+		display: none;
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+
 	.supply strong {
 		font-size: 1.1rem;
 	}
@@ -159,9 +172,9 @@
 		color: var(--textSoft);
 	}
 
-	@media (max-width: 760px) {
+	@container (max-width: 44rem) {
 		.row {
-			grid-template-columns: 2.5rem 1fr;
+			grid-template-columns: 2.5rem minmax(0, 1fr);
 		}
 
 		.row.head {
@@ -175,6 +188,18 @@
 
 		.supply {
 			text-align: left;
+		}
+
+		.unit {
+			display: inline;
+			margin-left: 0.4rem;
+		}
+	}
+
+	/* On phones the difficulty buttons need the full width of the row. */
+	@container (max-width: 22rem) {
+		.row > :nth-child(3) {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

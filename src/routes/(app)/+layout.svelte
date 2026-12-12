@@ -6,6 +6,8 @@
 	import { authClient } from '$lib/auth-client'
 	import { goto, invalidateAll } from '$app/navigation'
 	import LogoMark from '$lib/components/LogoMark.svelte'
+	import GameInvitePrompt from '$lib/components/game/GameInvitePrompt.svelte'
+	import { gameAlerts } from '$lib/game-alerts.svelte'
 
 	let { children, data } = $props()
 	let isSigningOut = $state(false)
@@ -40,6 +42,7 @@
 		}
 		document.documentElement.dataset.theme = theme
 		document.documentElement.style.colorScheme = theme
+		return gameAlerts.start()
 	})
 
 	async function signOut() {
@@ -137,6 +140,7 @@
 
 	<main class="appMain">
 		{@render children()}
+		<GameInvitePrompt />
 	</main>
 
 	<footer class="appFooter">

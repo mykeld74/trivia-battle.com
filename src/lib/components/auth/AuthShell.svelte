@@ -12,7 +12,7 @@
 
 	let {
 		headline,
-		footnote = 'Nine categories · 2,000+ questions · live scoring',
+		footnote = '13 categories · 6,500+ questions · live scoring',
 		children
 	}: Props = $props()
 

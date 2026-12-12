@@ -1,6 +1,7 @@
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
 import { sql } from 'drizzle-orm'
+import { openGamesFor } from '$lib/server/game-lobby'
 import { redirect } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
 
@@ -11,13 +12,16 @@ export const load: PageServerLoad = async ({ request }) => {
 	}
 
 	const stats = await db.execute(sql`
-		SELECT ls.org_id, o.name AS org_name, o.slug AS org_slug, ls.games_played, ls.total_score, ls.questions_correct, m.role
-		FROM leaderboard_snapshots ls
-		INNER JOIN organization o ON o.id = ls.org_id
-		INNER JOIN member m ON m.organization_id = o.id AND m.user_id = ls.user_id AND m.suspended = false
-		WHERE ls.user_id = ${session.user.id}
-		ORDER BY ls.total_score DESC
+		SELECT o.id AS org_id, o.name AS org_name, o.slug AS org_slug, m.role,
+			COALESCE(ls.games_played, 0) AS games_played,
+			COALESCE(ls.total_score, 0) AS total_score,
+			COALESCE(ls.questions_correct, 0) AS questions_correct
+		FROM member m
+		INNER JOIN organization o ON o.id = m.organization_id
+		LEFT JOIN leaderboard_snapshots ls ON ls.org_id = o.id AND ls.user_id = m.user_id
+		WHERE m.user_id = ${session.user.id} AND m.suspended = false
+		ORDER BY total_score DESC, o.name
 	`)
 
-	return { stats: stats.rows, user: session.user }
+	return { stats: stats.rows, user: session.user, openGames: await openGamesFor(session.user.id) }
 }

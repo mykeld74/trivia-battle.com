@@ -1,43 +1,51 @@
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
-import { gamePlayers, games } from '$lib/schema'
+import { gameInvites, gamePlayers, games } from '$lib/schema'
+import { GAME_LIMITS } from '$lib/game-setup'
+import { enrolPlayer, ONLINE_WINDOW_SECONDS } from '$lib/server/game-lobby'
 import { eq, sql } from 'drizzle-orm'
-import { error } from '@sveltejs/kit'
-import type { PageServerLoad } from './$types'
+import { error, fail } from '@sveltejs/kit'
+import type { Actions, PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ params, request }) => {
+export type InviteCandidate = {
+	userId: string
+	name: string
+	online: boolean
+	/** 'pending' | 'declined' | 'accepted' once invited, else null. */
+	invite: string | null
+}
+
+async function requireMember(request: Request, orgSlug: string) {
 	const session = await auth.api.getSession({ headers: request.headers })
-	if (!session) {
-		throw error(401, 'Unauthorized')
-	}
-
+	if (!session) throw error(401, 'Unauthorized')
 	const orgResult = await db.execute(sql`
 		SELECT o.id, o.name, o.slug, m.role
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
-		WHERE o.slug = ${params.orgSlug} AND m.user_id = ${session.user.id} AND m.suspended = false
+		WHERE o.slug = ${orgSlug} AND m.user_id = ${session.user.id} AND m.suspended = false
 		LIMIT 1
 	`)
 	const org = orgResult.rows[0] as
 		| { id: string; name: string; slug: string; role: string }
 		| undefined
-	if (!org) {
-		throw error(403, 'Forbidden')
-	}
+	if (!org) throw error(403, 'Forbidden')
+	return { session, org }
+}
+
+export const load: PageServerLoad = async ({ params, request, depends }) => {
+	depends('app:game-members')
+	const { session, org } = await requireMember(request, params.orgSlug)
 
 	const game = await db.query.games.findFirst({ where: eq(games.id, params.gameId) })
 	if (!game || game.orgId !== org.id) {
 		throw error(404, 'Game not found')
 	}
 
-	const enrolled = await db.query.gamePlayers.findFirst({
-		where: sql`${gamePlayers.gameId} = ${params.gameId} AND ${gamePlayers.userId} = ${session.user.id}`
-	})
-	if (!enrolled) {
-		throw error(403, 'You are not invited to this game')
-	}
+	const isHost = game.hostUserId === session.user.id
+	const canManage = org.role === 'owner' || org.role === 'admin'
 
-	const players = await db
+	// Anyone in the group can take part; a finished game is only open to those who played.
+	const roster = await db
 		.select({
 			userId: gamePlayers.userId,
 			score: gamePlayers.score,
@@ -45,13 +53,77 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		})
 		.from(gamePlayers)
 		.where(eq(gamePlayers.gameId, params.gameId))
+	if (!roster.some((player) => player.userId === session.user.id)) {
+		if (game.status === 'finished') throw error(403, 'This game is over')
+		if (roster.length >= GAME_LIMITS.maxPlayers) throw error(403, 'This game is full')
+		await enrolPlayer(params.gameId, session.user.id)
+		roster.push({ userId: session.user.id, score: 0, connectionStatus: 'invited' })
+	}
+
+	// Hosts and admins invite from a list of the group's members who are around right now.
+	let candidates: InviteCandidate[] = []
+	if ((isHost || canManage) && game.status !== 'finished') {
+		const result = await db.execute(sql`
+			SELECT u.id AS "userId", COALESCE(NULLIF(TRIM(u.name), ''), u.email) AS name,
+				COALESCE(p.seen_at > now() - make_interval(secs => ${ONLINE_WINDOW_SECONDS}), false) AS online,
+				gi.status AS invite
+			FROM member m
+			INNER JOIN "user" u ON u.id = m.user_id
+			LEFT JOIN user_presence p ON p.user_id = u.id
+			LEFT JOIN game_invites gi ON gi.game_id = ${params.gameId} AND gi.user_id = u.id
+			WHERE m.organization_id = ${org.id} AND m.suspended = false AND u.id <> ${session.user.id}
+			ORDER BY online DESC, name ASC
+		`)
+		candidates = result.rows as unknown as InviteCandidate[]
+	}
 
 	return {
 		org: { id: org.id, name: org.name, slug: org.slug },
 		game,
-		players,
+		players: roster,
+		candidates,
 		currentUser: session.user,
-		isHost: game.hostUserId === session.user.id,
-		canManage: org.role === 'owner' || org.role === 'admin'
+		isHost,
+		canManage
+	}
+}
+
+export const actions: Actions = {
+	invite: async ({ request, params }) => {
+		const { session, org } = await requireMember(request, params.orgSlug)
+		const game = await db.query.games.findFirst({ where: eq(games.id, params.gameId) })
+		if (!game || game.orgId !== org.id) throw error(404, 'Game not found')
+		const isHost = game.hostUserId === session.user.id
+		if (!isHost && org.role !== 'owner' && org.role !== 'admin') {
+			throw error(403, 'Only the host or a group admin can invite players')
+		}
+		if (game.status === 'finished') return fail(400, { message: 'This game is already over.' })
+
+		const wanted = [...new Set((await request.formData()).getAll('userId').map(String))]
+		if (wanted.length === 0) return fail(400, { message: 'Pick at least one player.' })
+
+		// Only people who are signed in and around right now, and still in the group.
+		const eligible = await db.execute(sql`
+			SELECT u.id FROM member m
+			INNER JOIN "user" u ON u.id = m.user_id
+			INNER JOIN user_presence p ON p.user_id = u.id
+			WHERE m.organization_id = ${org.id} AND m.suspended = false
+				AND u.id IN (${sql.join(
+					wanted.map((id) => sql`${id}`),
+					sql`, `
+				)})
+				AND p.seen_at > now() - make_interval(secs => ${ONLINE_WINDOW_SECONDS})
+		`)
+		const ids = (eligible.rows as { id: string }[]).map((row) => row.id)
+		if (ids.length === 0) return fail(400, { message: 'Those players aren’t signed in right now.' })
+
+		await db
+			.insert(gameInvites)
+			.values(ids.map((userId) => ({ gameId: params.gameId, userId, invitedBy: session.user.id })))
+			.onConflictDoUpdate({
+				target: [gameInvites.gameId, gameInvites.userId],
+				set: { status: 'pending', invitedBy: session.user.id, createdAt: new Date() }
+			})
+		return { invited: ids.length }
 	}
 }

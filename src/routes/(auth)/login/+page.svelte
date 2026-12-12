@@ -52,7 +52,7 @@
 	<meta name="description" content="Sign in to host a game or take your place in the next round." />
 </svelte:head>
 
-<AuthShell headline={['The show', "can't start", 'without you']}>
+<AuthShell headline={['Think you', 'know it all?', 'Prove it']}>
 	<form
 		class="authForm"
 		onsubmit={(event) => {

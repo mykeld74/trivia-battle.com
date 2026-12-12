@@ -5,6 +5,7 @@ import {
 	jsonb,
 	pgTable,
 	primaryKey,
+	uniqueIndex,
 	text,
 	timestamp,
 	unique,
@@ -53,17 +54,21 @@ export const games = pgTable('games', {
 	createdAt: timestamp('created_at', { withTimezone: false }).defaultNow()
 })
 
-export const gamePlayers = pgTable('game_players', {
-	id: uuid('id').defaultRandom().primaryKey(),
-	gameId: uuid('game_id')
-		.notNull()
-		.references(() => games.id),
-	userId: text('user_id').notNull(),
-	score: integer('score').notNull().default(0),
-	correctAnswers: integer('correct_answers'),
-	connectionStatus: text('connection_status').default('invited'),
-	joinedAt: timestamp('joined_at', { withTimezone: false }).defaultNow()
-})
+export const gamePlayers = pgTable(
+	'game_players',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		gameId: uuid('game_id')
+			.notNull()
+			.references(() => games.id),
+		userId: text('user_id').notNull(),
+		score: integer('score').notNull().default(0),
+		correctAnswers: integer('correct_answers'),
+		connectionStatus: text('connection_status').default('invited'),
+		joinedAt: timestamp('joined_at', { withTimezone: false }).defaultNow()
+	},
+	(table) => [uniqueIndex('game_players_game_user_uidx').on(table.gameId, table.userId)]
+)
 
 export const answers = pgTable('answers', {
 	id: uuid('id').defaultRandom().primaryKey(),
@@ -121,4 +126,23 @@ export const groupExclusion = pgTable(
 		createdAt: timestamp('created_at').defaultNow().notNull()
 	},
 	(table) => [primaryKey({ columns: [table.organizationId, table.userId] })]
+)
+
+/** When each signed-in person last had the app open, so admins can see who can be invited now. */
+export const userPresence = pgTable('user_presence', {
+	userId: text('user_id').primaryKey(),
+	seenAt: timestamp('seen_at').defaultNow().notNull()
+})
+
+/** A host's invitation to join a game: pending until the person accepts or declines. */
+export const gameInvites = pgTable(
+	'game_invites',
+	{
+		gameId: uuid('game_id').notNull(),
+		userId: text('user_id').notNull(),
+		invitedBy: text('invited_by').notNull(),
+		status: text('status').notNull().default('pending'),
+		createdAt: timestamp('created_at').defaultNow().notNull()
+	},
+	(table) => [primaryKey({ columns: [table.gameId, table.userId] })]
 )

@@ -4,7 +4,9 @@
 	import PartySocket from 'partysocket'
 	import { PUBLIC_PARTYKIT_HOST } from '$env/static/public'
 	import { authClient } from '$lib/auth-client'
+	import { keepScreenAwake } from '$lib/keep-awake.svelte'
 	import QuestionPanel from '$lib/components/QuestionPanel.svelte'
+	import InvitePlayersModal from '$lib/components/game/InvitePlayersModal.svelte'
 	import RoundBreakView from '$lib/components/RoundBreak.svelte'
 	import { roundSettingLabel } from '$lib/game-setup'
 	import type {
@@ -46,6 +48,7 @@
 	/** Server clock minus this browser's clock, so every player counts down to the same moment. */
 	let clockOffset = 0
 	let connectionLost = $state(false)
+	let inviteOpen = $state(false)
 
 	function syncClock(serverNow: number) {
 		clockOffset = serverNow - Date.now()
@@ -89,6 +92,8 @@
 	// Owners and admins can step in when the host never showed up or has dropped.
 	const canTakeOver = $derived(data.canManage && !isHost && hostIsAway && phase !== 'finished')
 	const totalConnected = $derived(players.filter((player) => player.connected).length)
+	const canInvite = $derived((isHost || data.canManage) && phase !== 'finished')
+	keepScreenAwake(() => phase !== 'finished')
 	const leaderboardDate = $derived(
 		new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
 			new Date()
@@ -320,8 +325,13 @@
 				? 'Connection problem'
 				: connectionLost
 					? 'Reconnecting…'
-					: `${totalConnected} connected`}
+					: `${players.length} ${players.length === 1 ? 'player' : 'players'} in the game`}
 		</span>
+		{#if canInvite}
+			<button class="buttonGhost" type="button" onclick={() => (inviteOpen = true)}>
+				Invite players
+			</button>
+		{/if}
 	</div>
 
 	{#if connectionError}
@@ -344,7 +354,7 @@
 				</h1>
 				<p class="lede">
 					{isHost
-						? "Players open this game from the group page. Start whenever everyone's in."
+						? 'Invite the group members who are signed in, or they can join from their home screen. Start whenever everyone is in.'
 						: 'The host will start the game when everyone has joined. Questions appear here automatically.'}
 				</p>
 				<dl class="settings">
@@ -375,7 +385,8 @@
 				<div class="panelHead">
 					<h2 id="players-h">Players</h2>
 					<span class="muted"
-						><strong class="countBig">{totalConnected}</strong> of {players.length} connected</span
+						><strong class="countBig">{players.length}</strong>
+						{players.length === 1 ? 'player' : 'players'} in the game · {totalConnected} connected</span
 					>
 				</div>
 
@@ -528,6 +539,13 @@
 		</div>
 	{/if}
 </section>
+
+<InvitePlayersModal
+	open={inviteOpen}
+	candidates={data.candidates}
+	inGameIds={players.map((player) => player.userId)}
+	onclose={() => (inviteOpen = false)}
+/>
 
 <style>
 	.gamePage {

@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths'
 	import { enhance } from '$app/forms'
 	import NumberStepper from '$lib/components/game-setup/NumberStepper.svelte'
-	import PlayerPicker from '$lib/components/game-setup/PlayerPicker.svelte'
 	import RoundsEditor from '$lib/components/game-setup/RoundsEditor.svelte'
 	import { DEFAULT_SETUP, GAME_LIMITS, newRoundDraft, type RoundDraft } from '$lib/game-setup'
 	import { untrack } from 'svelte'
@@ -19,7 +18,6 @@
 	let timerSeconds = $state(start.timerSeconds)
 	let sameForAll = $state(start.sameForAll)
 	let rounds = $state<RoundDraft[]>(start.roundDrafts.map((draft) => ({ ...draft })))
-	let selectedPlayers = $state<string[]>([...start.playerIds])
 
 	function resetToDefaults() {
 		roundCount = DEFAULT_SETUP.rounds
@@ -141,12 +139,10 @@
 
 			<section class="card layoutStack">
 				<h2>Players</h2>
-				<PlayerPicker
-					members={data.members}
-					currentUserId={data.currentUserId}
-					bind:selected={selectedPlayers}
-					maxOthers={GAME_LIMITS.maxPlayers - 1}
-				/>
+				<p class="muted">
+					Anyone in {data.org.name} can play. Once the game is created, invite everyone who's signed in
+					from the lobby, and they join with one tap.
+				</p>
 			</section>
 		</div>
 
@@ -160,10 +156,6 @@
 				<div>
 					<dt>Questions</dt>
 					<dd>{totalQuestions}</dd>
-				</div>
-				<div>
-					<dt>Players</dt>
-					<dd>{selectedPlayers.length + 1}</dd>
 				</div>
 				<div>
 					<dt>About</dt>

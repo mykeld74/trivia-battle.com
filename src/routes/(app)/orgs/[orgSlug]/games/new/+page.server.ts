@@ -15,7 +15,6 @@ import { GAME_LIMITS, roundSettingLabel } from '$lib/game-setup'
 import type { RoundSetting } from '$lib/partykit-events'
 import type { Actions, PageServerLoad } from './$types'
 
-const MIN_PLAYERS = import.meta.env.DEV ? 1 : 2
 const NOT_ALLOWED = 'Only group owners and admins can set up games'
 
 // One comma-separated list per round, e.g. "easy,hard"; empty means any.
@@ -40,8 +39,7 @@ const gameSchema = z
 			.min(GAME_LIMITS.minTimerSeconds)
 			.max(GAME_LIMITS.maxTimerSeconds),
 		roundCategories: z.array(z.string().transform((value) => value || null)),
-		roundDifficulties: z.array(difficultiesField),
-		selectedPlayerIds: z.array(z.string()).max(GAME_LIMITS.maxPlayers - 1)
+		roundDifficulties: z.array(difficultiesField)
 	})
 	.refine((game) => game.rounds * game.questionsPerRound <= GAME_LIMITS.maxTotalQuestions, {
 		message: `Keep the game to ${GAME_LIMITS.maxTotalQuestions} questions or fewer`
@@ -100,21 +98,13 @@ export const actions: Actions = {
 			questionsPerRound: formData.get('questionsPerRound'),
 			timerSeconds: formData.get('timerSeconds'),
 			roundCategories: formData.getAll('roundCategory').map(String),
-			roundDifficulties: formData.getAll('roundDifficulty').map(String),
-			selectedPlayerIds: formData.getAll('selectedPlayerIds').map(String)
+			roundDifficulties: formData.getAll('roundDifficulty').map(String)
 		})
 		if (!parsed.success) {
 			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Check the game settings' })
 		}
 
-		const { rounds, questionsPerRound, timerSeconds, selectedPlayerIds } = parsed.data
-		const invitedPlayerIds = [...new Set([session.user.id, ...selectedPlayerIds])]
-		if (invitedPlayerIds.length < MIN_PLAYERS) {
-			return fail(400, { message: `Pick at least ${MIN_PLAYERS} players` })
-		}
-		if (invitedPlayerIds.length > GAME_LIMITS.maxPlayers) {
-			return fail(400, { message: `A game can have up to ${GAME_LIMITS.maxPlayers} players` })
-		}
+		const { rounds, questionsPerRound, timerSeconds } = parsed.data
 
 		const validCategories = new Set(await getQuestionCategories())
 		const roundSettings: RoundSetting[] = Array.from({ length: rounds }, (_, index) => ({
@@ -190,7 +180,7 @@ export const actions: Actions = {
 
 			await tx
 				.insert(gamePlayers)
-				.values(invitedPlayerIds.map((userId) => ({ gameId, userId, connectionStatus: 'invited' })))
+				.values({ gameId, userId: session.user.id, connectionStatus: 'invited' })
 		})
 
 		throw redirect(303, `/orgs/${params.orgSlug}/games/${gameId}`)

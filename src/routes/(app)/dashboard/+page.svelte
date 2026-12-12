@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
+	import { gameAlerts } from '$lib/game-alerts.svelte'
 	type StatRow = {
 		org_id: string
 		org_name: string
@@ -13,6 +14,8 @@
 	let { data } = $props()
 	const stats = $derived(data.stats as unknown as StatRow[])
 	const firstName = $derived((data.user.name ?? '').split(' ')[0] || 'friend')
+	// Server data first so it shows at once, then the live list that refreshes every few seconds.
+	const openGames = $derived(gameAlerts.loaded ? gameAlerts.games : data.openGames)
 	const accents = ['var(--marquee)', 'var(--cyan)', 'var(--flame)', 'var(--lilac)']
 </script>
 
@@ -32,6 +35,29 @@
 		</div>
 		<a class="buttonPrimary bigButton" href={resolve('/orgs')}>New game</a>
 	</div>
+
+	{#if openGames.length > 0}
+		<section aria-labelledby="live-h" class="layoutStack" style="gap: 1rem">
+			<h2 id="live-h">Games happening now</h2>
+			{#each openGames as game (game.gameId)}
+				<article class="groupCard liveGame">
+					<div class="layoutStack" style="gap: 0.25rem">
+						<h3>{game.orgName}</h3>
+						<span class="muted">
+							{game.status === 'lobby' ? 'Waiting to start' : 'In progress'} · hosted by {game.hostName}
+						</span>
+					</div>
+					<a
+						class="buttonPrimary"
+						href={resolve('/(app)/orgs/[orgSlug]/games/[gameId]', {
+							orgSlug: game.orgSlug,
+							gameId: game.gameId
+						})}>{game.status === 'lobby' ? 'Join game' : 'Rejoin game'}</a
+					>
+				</article>
+			{/each}
+		</section>
+	{/if}
 
 	<section aria-labelledby="groups-h" class="layoutStack" style="gap: 1.25rem">
 		<div class="sectionHead">
@@ -78,7 +104,7 @@
 				<strong>{stats.length === 0 ? 'Join or start a group' : 'Start a new group'}</strong>
 				<span class="muted">
 					{stats.length === 0
-						? 'Your stats show up here after your first game.'
+						? 'Your groups and stats show up here.'
 						: 'For a team, a class, a church or your family'}
 				</span>
 			</a>
@@ -91,6 +117,12 @@
 		min-height: 56px;
 		padding: 1rem 1.9rem;
 		font-size: 1.0625rem;
+	}
+
+	.liveGame {
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		border-color: var(--marquee);
 	}
 
 	.sectionHead {

@@ -1,6 +1,8 @@
 import { db } from '$lib/db'
 import { env } from '$env/dynamic/private'
 import { gamePlayers, games } from '$lib/schema'
+import { GAME_LIMITS } from '$lib/game-setup'
+import { enrolPlayer } from '$lib/server/game-lobby'
 import { getSessionUserByToken } from '$lib/server/session'
 import { and, eq, sql } from 'drizzle-orm'
 import { json } from '@sveltejs/kit'
@@ -31,13 +33,6 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Game not found' }, { status: 404 })
 	}
 
-	const enrolment = await db.query.gamePlayers.findFirst({
-		where: and(eq(gamePlayers.gameId, params.gameId), eq(gamePlayers.userId, sessionUser.userId))
-	})
-	if (!enrolment) {
-		return json({ error: 'Not invited to this game' }, { status: 403 })
-	}
-
 	const membership = await db.execute(sql`
 		SELECT role, suspended FROM member
 		WHERE organization_id = ${game.orgId} AND user_id = ${sessionUser.userId}
@@ -46,7 +41,24 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	if (membership.rows[0]?.suspended) {
 		return json({ error: 'Suspended from this group' }, { status: 403 })
 	}
-	const role = String(membership.rows[0]?.role ?? '')
+	// Anyone in the group may play. Coming back to a game you were already in always works.
+	if (!membership.rows[0]) {
+		return json({ error: 'Not in this group' }, { status: 403 })
+	}
+	const role = String(membership.rows[0].role ?? '')
+
+	const enrolment = await db.query.gamePlayers.findFirst({
+		where: and(eq(gamePlayers.gameId, params.gameId), eq(gamePlayers.userId, sessionUser.userId))
+	})
+	if (!enrolment) {
+		if (game.status === 'finished') return json({ error: 'This game is over' }, { status: 403 })
+		const [{ total }] = await db
+			.select({ total: sql<number>`count(*)::int` })
+			.from(gamePlayers)
+			.where(eq(gamePlayers.gameId, params.gameId))
+		if (total >= GAME_LIMITS.maxPlayers) return json({ error: 'Game is full' }, { status: 403 })
+		await enrolPlayer(params.gameId, sessionUser.userId)
+	}
 
 	return json({
 		userId: sessionUser.userId,

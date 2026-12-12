@@ -391,6 +391,56 @@ ol.layoutStack {
 	box-shadow: none;
 }
 
+/* Marquee chase: the light runs left to right. Still for people who prefer less motion. */
+@media (prefers-reduced-motion: no-preference) {
+	.bulbs span,
+	.bulbs span:nth-child(even) {
+		background: var(--bulbOff);
+		box-shadow: none;
+		animation: bulbChase 1.05s steps(1, end) infinite;
+	}
+
+	.bulbs span:nth-child(1) {
+		animation-delay: -1.05s;
+	}
+
+	.bulbs span:nth-child(2) {
+		animation-delay: -0.9s;
+	}
+
+	.bulbs span:nth-child(3) {
+		animation-delay: -0.75s;
+	}
+
+	.bulbs span:nth-child(4) {
+		animation-delay: -0.6s;
+	}
+
+	.bulbs span:nth-child(5) {
+		animation-delay: -0.45s;
+	}
+
+	.bulbs span:nth-child(6) {
+		animation-delay: -0.3s;
+	}
+
+	.bulbs span:nth-child(7) {
+		animation-delay: -0.15s;
+	}
+}
+
+@keyframes bulbChase {
+	0% {
+		background: var(--marquee);
+		box-shadow: 0 0 10px var(--marquee);
+	}
+
+	30% {
+		background: var(--bulbOff);
+		box-shadow: none;
+	}
+}
+
 /* ---------- Cards ---------- */
 
 .card {
