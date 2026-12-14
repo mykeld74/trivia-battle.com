@@ -114,9 +114,13 @@ async function startWorker() {
 			'--var',
 			`APP_URL:http://127.0.0.1:${APP_PORT}`,
 			'--var',
+			'HTTPS_ONLY:false',
+			'--var',
 			'MIN_PLAYERS:1',
 			'--var',
 			'REVEAL_MS:1200',
+			'--var',
+			'COUNTDOWN_MS:1000',
 			'--var',
 			'ROUND_BREAK_MS:2500'
 		],
@@ -255,6 +259,12 @@ async function main() {
 	check(host.last('game:state').youAreHost, 'player 1 is the host')
 
 	host.send({ type: 'host:start' })
+	await waitFor(() => observer.last('game:countdown'), 'countdown')
+	const countdown = observer.last('game:countdown')
+	check(
+		Math.abs(countdown.endsAt - countdown.serverNow - 1000) < 300,
+		'everyone is told when the countdown ends'
+	)
 	await waitFor(() => observer.all('game:question-start').length >= 1, 'first question')
 	const q0 = observer.last('game:question-start')
 	const lead = q0.endsAt - q0.serverNow

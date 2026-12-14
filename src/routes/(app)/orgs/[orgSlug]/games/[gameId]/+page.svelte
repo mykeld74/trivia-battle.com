@@ -7,6 +7,8 @@
 	import { keepScreenAwake } from '$lib/keep-awake.svelte'
 	import QuestionPanel from '$lib/components/QuestionPanel.svelte'
 	import InvitePlayersModal from '$lib/components/game/InvitePlayersModal.svelte'
+	import Countdown from '$lib/components/game/Countdown.svelte'
+	import { playCorrect, playGong, playWrong } from '$lib/game-sounds'
 	import RoundBreakView from '$lib/components/RoundBreak.svelte'
 	import { roundSettingLabel } from '$lib/game-setup'
 	import type {
@@ -45,6 +47,7 @@
 	let roundBreak = $state<RoundBreak | null>(null)
 	/** When answers close, on this browser's clock. */
 	let questionEndsAt = $state(0)
+	let countdownEndsAt = $state(0)
 	/** Server clock minus this browser's clock, so every player counts down to the same moment. */
 	let clockOffset = 0
 	let connectionLost = $state(false)
@@ -57,8 +60,11 @@
 	const toLocalTime = (serverTime: number) => serverTime - clockOffset
 
 	function updateTimeLeft() {
+		const endsAt = phase === 'countdown' ? countdownEndsAt : questionEndsAt
 		timeLeft =
-			phase === 'question' ? Math.max(0, Math.ceil((questionEndsAt - Date.now()) / 1000)) : 0
+			phase === 'question' || phase === 'countdown'
+				? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+				: 0
 	}
 
 	function localRoundBreak(details: RoundBreak): RoundBreak {
@@ -67,6 +73,7 @@
 
 	const phaseTitle: Record<GamePhase, string> = {
 		lobby: 'Lobby',
+		countdown: 'Get ready',
 		question: 'Question',
 		reveal: 'Answer',
 		break: 'Between rounds',
@@ -151,6 +158,14 @@
 		}
 	}
 
+	/** Each player hears how their own answer went; running out of time counts as a miss. */
+	function playVerdict(results: PlayerResult[]) {
+		const mine = results.find((result) => result.userId === data.currentUser.id)
+		if (!mine) return
+		if (mine.answeredCorrectly) playCorrect()
+		else playWrong()
+	}
+
 	function handleEvent(payload: ServerEvent) {
 		switch (payload.type) {
 			case 'game:state': {
@@ -176,6 +191,7 @@
 				}
 				revealAnswer = payload.reveal?.correctAnswer ?? null
 				revealResults = payload.reveal?.playerResults ?? []
+				if (payload.countdownEndsAt) countdownEndsAt = toLocalTime(payload.countdownEndsAt)
 				if (payload.leaderboard) leaderboard = payload.leaderboard
 				updateTimeLeft()
 				return
@@ -202,8 +218,13 @@
 			case 'game:host-changed':
 				hostUserId = payload.userId
 				return
-			case 'game:started':
-				phase = 'question'
+			case 'game:countdown':
+				syncClock(payload.serverNow)
+				countdownEndsAt = toLocalTime(payload.endsAt)
+				phase = 'countdown'
+				updateTimeLeft()
+				playGong()
+				window.scrollTo({ top: 0 })
 				return
 			case 'game:question-start':
 				phase = 'question'
@@ -221,6 +242,7 @@
 				revealAnswer = null
 				revealResults = []
 				updateTimeLeft()
+				window.scrollTo({ top: 0 })
 				return
 			case 'game:answer-received':
 				answeredCount = payload.answeredCount
@@ -234,6 +256,7 @@
 				revealAnswer = payload.correctAnswer
 				revealResults = payload.playerResults
 				updateTimeLeft()
+				playVerdict(payload.playerResults)
 				return
 			case 'game:finished':
 				phase = 'finished'
@@ -314,7 +337,10 @@
 	<meta name="description" content={roomDescription} />
 </svelte:head>
 
-<section class="gamePage">
+<section
+	class="gamePage"
+	class:playing={phase === 'countdown' || phase === 'question' || phase === 'reveal'}
+>
 	<div class="gameBar">
 		<a class="backLink" href={resolve('/(app)/orgs/[orgSlug]', { orgSlug: data.org.slug })}
 			>← {data.org.name}</a
@@ -435,6 +461,8 @@
 				</div>
 			</section>
 		</div>
+	{:else if phase === 'countdown'}
+		<Countdown secondsLeft={timeLeft} />
 	{:else if phase === 'break' && roundBreak}
 		<RoundBreakView
 			{roundBreak}
@@ -911,6 +939,31 @@
 	@media (max-width: 760px) {
 		.gamePage {
 			padding: 1.25rem 1.25rem 3rem;
+		}
+
+		/* While a question is up, give the whole phone screen to the game. */
+		:global(.appShell:has(.gamePage.playing) :is(.appHeader, .appFooter)) {
+			display: none;
+		}
+
+		.gamePage.playing {
+			padding: 0.6rem 1rem 1rem;
+			gap: 0.75rem;
+		}
+
+		.playing .gameBar {
+			flex-wrap: nowrap;
+			gap: 0.75rem;
+		}
+
+		.playing .connection:not(.offline) {
+			display: none;
+		}
+
+		.playing .gameBar button {
+			min-height: 36px;
+			padding: 0.3rem 0.75rem;
+			font-size: 0.875rem;
 		}
 	}
 

@@ -510,4 +510,78 @@
 		font-size: 0.875rem;
 		color: var(--muted);
 	}
+
+	@media (max-width: 760px) {
+		.questionPanel {
+			gap: 0.75rem;
+		}
+
+		.qTop {
+			gap: 0.5rem;
+		}
+
+		.qProgress {
+			gap: 0.4rem;
+		}
+
+		.segments {
+			gap: 4px;
+		}
+
+		.segments span {
+			width: 18px;
+			height: 4px;
+		}
+
+		.qPill {
+			padding: 0.25rem 0.5rem;
+			font-size: 0.6875rem;
+		}
+
+		.timerRow {
+			gap: 0.75rem;
+		}
+
+		.timerValue {
+			font-size: 2.5rem;
+		}
+
+		.questionText {
+			font-size: clamp(1.5rem, 7vw, 2rem);
+			line-height: 1.08;
+		}
+
+		.revealVerdict {
+			font-size: 2.25rem;
+		}
+
+		.choices {
+			gap: 0.5rem;
+		}
+
+		.choice {
+			gap: 0.75rem;
+			min-height: 56px;
+			padding: 0.5rem 0.75rem;
+		}
+
+		.chip {
+			width: 36px;
+			height: 36px;
+			font-size: 1.35rem;
+		}
+
+		.choiceLabel {
+			font-size: 1.0625rem;
+		}
+
+		.choiceTag {
+			font-size: 0.6875rem;
+		}
+
+		.qFoot {
+			gap: 0.5rem;
+			padding-top: 0.75rem;
+		}
+	}
 </style>

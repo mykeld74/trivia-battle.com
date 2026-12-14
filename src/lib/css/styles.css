@@ -714,8 +714,44 @@ img.avatar {
 		padding: 2rem 1.25rem 3rem;
 	}
 
+	/* One header row on phones: the logo stands in for the name. */
 	.appHeaderInner {
-		padding: 0.75rem 1.25rem;
+		padding: 0.5rem 1rem;
+		gap: 0.5rem 0.75rem;
+	}
+
+	.appHeader .wordmark {
+		gap: 0;
+		font-size: 0;
+	}
+
+	.appHeader .wordmark img {
+		width: 2rem;
+		height: 2rem;
+	}
+
+	.appNav {
+		gap: 0.15rem;
+		font-size: 0.875rem;
+	}
+
+	.appNav a {
+		padding: 0.45rem 0.55rem;
+	}
+
+	.appHeaderActions {
+		gap: 0.35rem;
+	}
+
+	.appHeader .iconButton {
+		width: 38px;
+		height: 38px;
+		min-height: 38px;
+	}
+
+	.appHeader .avatar {
+		width: 36px;
+		height: 36px;
 	}
 
 	.authStage {

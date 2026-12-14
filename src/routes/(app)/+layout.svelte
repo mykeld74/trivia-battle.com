@@ -8,6 +8,7 @@
 	import LogoMark from '$lib/components/LogoMark.svelte'
 	import GameInvitePrompt from '$lib/components/game/GameInvitePrompt.svelte'
 	import { gameAlerts } from '$lib/game-alerts.svelte'
+	import { unlockSounds } from '$lib/game-sounds'
 
 	let { children, data } = $props()
 	let isSigningOut = $state(false)
@@ -67,6 +68,9 @@
 		document.cookie = `theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`
 	}
 </script>
+
+<!-- Browsers only play sound after a tap or key press, so ready it on the first one. -->
+<svelte:window onpointerdown={unlockSounds} onkeydown={unlockSounds} />
 
 <div class="appShell">
 	<header class="appHeader">

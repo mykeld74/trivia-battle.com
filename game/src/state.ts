@@ -23,6 +23,7 @@ export type PlayerState = {
 
 /** What happens when the room's alarm next fires. */
 export type PendingAction =
+	| 'first-question' // the opening countdown is over
 	| 'reveal' // answers close
 	| 'advance' // reveal is over: next question, round break or finish
 	| 'next-round' // round break is over
@@ -37,6 +38,7 @@ export type GameState = {
 	questionsPerRound: number
 	roundSettings: RoundSetting[]
 	phase: GamePhase
+	countdownEndsAt: number
 	questions: StoredQuestion[]
 	currentQuestionIndex: number
 	/** Shuffled answer order for the current question, kept so reconnecting players see the same. */
@@ -66,6 +68,7 @@ export function newGameState(gameId: string): GameState {
 		questionsPerRound: 10,
 		roundSettings: [],
 		phase: 'lobby',
+		countdownEndsAt: 0,
 		questions: [],
 		currentQuestionIndex: 0,
 		currentChoices: [],

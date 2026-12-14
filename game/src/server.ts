@@ -39,6 +39,10 @@ export class TriviaGame extends Server {
 
 	game!: GameState
 
+	private get countdownMs() {
+		return Number(this.settings.COUNTDOWN_MS ?? 10_000)
+	}
+
 	private get revealMs() {
 		return Number(this.settings.REVEAL_MS ?? 4000)
 	}
@@ -186,6 +190,9 @@ export class TriviaGame extends Server {
 
 	private async run(action: PendingAction) {
 		switch (action) {
+			case 'first-question':
+				if (this.game.phase === 'countdown') await this.startQuestion(0)
+				return
 			case 'reveal':
 				return this.reveal()
 			case 'advance':
@@ -225,8 +232,12 @@ export class TriviaGame extends Server {
 		if (game.phase !== 'lobby') return // someone else started it while we were loading
 		// Marks the questions as used for this group; the game can still go ahead if it fails.
 		await markActive(this.settings, game.gameId).catch(() => undefined)
-		this.broadcast(this.json({ type: 'game:started' }))
-		await this.startQuestion(0)
+		game.phase = 'countdown'
+		game.countdownEndsAt = Date.now() + this.countdownMs
+		this.broadcast(
+			this.json({ type: 'game:countdown', endsAt: game.countdownEndsAt, serverNow: Date.now() })
+		)
+		await this.schedule('first-question', game.countdownEndsAt)
 	}
 
 	private async startQuestion(index: number) {
@@ -494,6 +505,7 @@ export class TriviaGame extends Server {
 				questionsPerRound: game.questionsPerRound
 			},
 			roundBreak: game.phase === 'break' ? game.roundBreak : null,
+			countdownEndsAt: game.phase === 'countdown' ? game.countdownEndsAt : null,
 			liveQuestion: live
 				? {
 						question: this.publicQuestion(),

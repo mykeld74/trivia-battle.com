@@ -54,7 +54,7 @@ export type RoomPlayerSummary = {
 	score: number
 }
 
-export type GamePhase = 'lobby' | 'question' | 'reveal' | 'break' | 'finished'
+export type GamePhase = 'lobby' | 'countdown' | 'question' | 'reveal' | 'break' | 'finished'
 
 /** The question on screen right now, so a player who reconnects can pick up where they were. */
 export type LiveQuestion = {
@@ -87,6 +87,8 @@ export type ServerEvent =
 			players: RoomPlayerSummary[]
 			rounds: RoundInfo
 			roundBreak: RoundBreak | null
+			/** Server clock (epoch ms) when the first question appears; set during the countdown. */
+			countdownEndsAt: number | null
 			/** Present during the question and reveal phases. */
 			liveQuestion: LiveQuestion | null
 			/** Present during the reveal phase. */
@@ -100,7 +102,8 @@ export type ServerEvent =
 	| { type: 'game:player-left'; userId: string }
 	| { type: 'game:player-reconnected'; userId: string }
 	| { type: 'game:host-changed'; userId: string }
-	| { type: 'game:started' }
+	/** The host started the game: the first question follows when the countdown ends. */
+	| { type: 'game:countdown'; endsAt: number; serverNow: number }
 	| {
 			type: 'game:question-start'
 			question: QuestionPayload

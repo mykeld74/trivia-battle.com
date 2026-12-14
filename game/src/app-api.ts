@@ -18,6 +18,7 @@ export type GameEnv = {
 	MIN_PLAYERS?: string
 	/** Pause after each answer reveal, in ms (default 4000). */
 	REVEAL_MS?: string
+	COUNTDOWN_MS?: string
 	/** Standings screen between rounds, in ms (default 30000). */
 	ROUND_BREAK_MS?: string
 }
