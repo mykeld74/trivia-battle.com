@@ -90,7 +90,9 @@ export const organization = pgTable(
 		slug: text('slug').notNull().unique(),
 		logo: text('logo'),
 		createdAt: timestamp('created_at').notNull(),
-		metadata: text('metadata')
+		metadata: text('metadata'),
+		// Which plan the group is on, which sets its round, question and member caps.
+		plan: text('plan').default('free').notNull()
 	},
 	(table) => [uniqueIndex('organization_slug_uidx').on(table.slug)]
 )

@@ -8,6 +8,7 @@ export type OrgMembership = {
 	name: string
 	slug: string
 	role: string
+	plan: string
 }
 
 /** Roles that may manage seasons, resets and the points explorer. */
@@ -25,7 +26,7 @@ export async function requireOrgMember(request: Request, orgSlug: string) {
 	}
 
 	const result = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, m.role, m.suspended
+		SELECT o.id, o.name, o.slug, o.plan, m.role, m.suspended
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
 		WHERE o.slug = ${orgSlug} AND m.user_id = ${session.user.id}

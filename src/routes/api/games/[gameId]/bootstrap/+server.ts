@@ -1,7 +1,7 @@
 import { db } from '$lib/db'
 import { env } from '$env/dynamic/private'
 import { gamePlayers, games } from '$lib/schema'
-import { GAME_LIMITS } from '$lib/game-setup'
+import { limitsForOrgId } from '$lib/server/group-limits'
 import { enrolPlayer } from '$lib/server/game-lobby'
 import { getSessionUserByToken } from '$lib/server/session'
 import { and, eq, sql } from 'drizzle-orm'
@@ -56,7 +56,8 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			.select({ total: sql<number>`count(*)::int` })
 			.from(gamePlayers)
 			.where(eq(gamePlayers.gameId, params.gameId))
-		if (total >= GAME_LIMITS.maxPlayers) return json({ error: 'Game is full' }, { status: 403 })
+		const limits = await limitsForOrgId(game.orgId)
+		if (total >= limits.maxPlayers) return json({ error: 'Game is full' }, { status: 403 })
 		await enrolPlayer(params.gameId, sessionUser.userId)
 	}
 

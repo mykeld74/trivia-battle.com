@@ -110,6 +110,7 @@ export type AdminGroupRow = {
 	id: string
 	name: string
 	slug: string
+	plan: string
 	createdAt: string
 	members: number
 	owner: string | null
@@ -120,7 +121,7 @@ export type AdminGroupRow = {
 
 export async function listGroups(): Promise<AdminGroupRow[]> {
 	const result = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, ${iso('o.created_at')} AS created_at,
+		SELECT o.id, o.name, o.slug, o.plan, ${iso('o.created_at')} AS created_at,
 			(SELECT COUNT(*)::int FROM member m WHERE m.organization_id = o.id) AS members,
 			(SELECT COALESCE(NULLIF(TRIM(u.name), ''), u.email) FROM member m
 				INNER JOIN "user" u ON u.id = m.user_id
@@ -141,6 +142,7 @@ export async function listGroups(): Promise<AdminGroupRow[]> {
 		id: row.id as string,
 		name: row.name as string,
 		slug: row.slug as string,
+		plan: String(row.plan ?? 'free'),
 		createdAt: row.created_at as string,
 		members: row.members as number,
 		owner: (row.owner as string | null) ?? null,

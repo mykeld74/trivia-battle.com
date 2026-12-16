@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { enhance } from '$app/forms'
 	import { timeAgo } from '$lib/admin'
+	import { PLANS, PLAN_IDS } from '$lib/game-setup'
 	import { formatDate } from '$lib/leaderboard'
 	import type { AdminGroupRow } from '$lib/server/admin-stats'
 
@@ -20,6 +22,7 @@
 					<th scope="col" class="num">Games total</th>
 					<th scope="col">Last game</th>
 					<th scope="col">Created</th>
+					<th scope="col">Plan</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -32,6 +35,17 @@
 						<td class="num">{group.games}</td>
 						<td>{timeAgo(group.lastGameAt)}</td>
 						<td>{formatDate(group.createdAt)}</td>
+						<td>
+							<form method="POST" action="?/setPlan" use:enhance class="planForm">
+								<input type="hidden" name="orgId" value={group.id} />
+								<select name="plan" aria-label="Plan for {group.name}" value={group.plan}>
+									{#each PLAN_IDS as id (id)}
+										<option value={id}>{PLANS[id].label}</option>
+									{/each}
+								</select>
+								<button class="buttonGhost" type="submit">Save</button>
+							</form>
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -46,5 +60,17 @@
 	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
+	}
+	.planForm {
+		display: grid;
+		grid-auto-flow: column;
+		gap: 0.4rem;
+		align-items: center;
+	}
+	button {
+		min-height: 36px;
+		padding: 0.35rem 0.7rem;
+		font-size: 0.85rem;
+		white-space: nowrap;
 	}
 </style>

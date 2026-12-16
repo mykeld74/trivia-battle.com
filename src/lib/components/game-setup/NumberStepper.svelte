@@ -13,6 +13,11 @@
 
 	const id = $derived(`stepper-${name}`)
 
+	$effect(() => {
+		const next = Math.min(max, Math.max(min, value))
+		if (next !== value) value = next
+	})
+
 	function change(by: number) {
 		value = Math.min(max, Math.max(min, value + by))
 	}

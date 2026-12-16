@@ -3,7 +3,12 @@
 	import { enhance } from '$app/forms'
 	import NumberStepper from '$lib/components/game-setup/NumberStepper.svelte'
 	import RoundsEditor from '$lib/components/game-setup/RoundsEditor.svelte'
-	import { DEFAULT_SETUP, GAME_LIMITS, newRoundDraft, type RoundDraft } from '$lib/game-setup'
+	import {
+		defaultSetupFor,
+		maxQuestionsForRound,
+		newRoundDraft,
+		type RoundDraft
+	} from '$lib/game-setup'
 	import { untrack } from 'svelte'
 
 	let { data, form } = $props()
@@ -12,6 +17,7 @@
 	const BREAK_SECONDS = 30
 
 	// Start from the settings of this admin's last game in the group, else the house defaults.
+	const limits = $derived(data.limits)
 	const start = untrack(() => data.defaults)
 	let roundCount = $state(start.rounds)
 	let questionsPerRound = $state(start.questionsPerRound)
@@ -20,11 +26,12 @@
 	let rounds = $state<RoundDraft[]>(start.roundDrafts.map((draft) => ({ ...draft })))
 
 	function resetToDefaults() {
-		roundCount = DEFAULT_SETUP.rounds
-		questionsPerRound = DEFAULT_SETUP.questionsPerRound
-		timerSeconds = DEFAULT_SETUP.timerSeconds
-		sameForAll = DEFAULT_SETUP.sameForAll
-		rounds = DEFAULT_SETUP.roundDrafts.map(() => newRoundDraft())
+		const setup = defaultSetupFor(limits)
+		roundCount = setup.rounds
+		questionsPerRound = setup.questionsPerRound
+		timerSeconds = setup.timerSeconds
+		sameForAll = setup.sameForAll
+		rounds = setup.roundDrafts.map(() => newRoundDraft())
 	}
 	let isSubmitting = $state(false)
 
@@ -45,8 +52,13 @@
 		}
 	})
 
+	const gamesFull = $derived(data.openGames >= limits.maxActiveGames)
+	const questionsMax = $derived(maxQuestionsForRound(limits, roundCount))
 	const totalQuestions = $derived(roundCount * questionsPerRound)
-	const tooMany = $derived(totalQuestions > GAME_LIMITS.maxTotalQuestions)
+	const tooMany = $derived(totalQuestions > limits.maxTotalQuestions)
+	const defaultLabel = $derived(
+		`Reset to ${defaultSetupFor(limits).rounds} rounds of ${defaultSetupFor(limits).questionsPerRound}`
+	)
 	const minutes = $derived(
 		Math.max(
 			1,
@@ -95,7 +107,7 @@
 						<p class="muted lastNote">
 							Starting from your last game's settings.
 							<button type="button" class="linkButton" onclick={resetToDefaults}>
-								Reset to 3 rounds of 15
+								{defaultLabel}
 							</button>
 						</p>
 					{/if}
@@ -105,21 +117,21 @@
 						label="Rounds"
 						name="rounds"
 						min={1}
-						max={GAME_LIMITS.maxRounds}
+						max={limits.maxRounds}
 						bind:value={roundCount}
 					/>
 					<NumberStepper
 						label="Questions per round"
 						name="questionsPerRound"
-						min={GAME_LIMITS.minQuestionsPerRound}
-						max={GAME_LIMITS.maxQuestionsPerRound}
+						min={limits.minQuestionsPerRound}
+						max={questionsMax}
 						bind:value={questionsPerRound}
 					/>
 					<NumberStepper
 						label="Time per question"
 						name="timerSeconds"
-						min={GAME_LIMITS.minTimerSeconds}
-						max={GAME_LIMITS.maxTimerSeconds}
+						min={limits.minTimerSeconds}
+						max={limits.maxTimerSeconds}
 						suffix="sec"
 						bind:value={timerSeconds}
 					/>
@@ -166,15 +178,24 @@
 				Between rounds everyone sees the standings. The host starts the next round, or it starts on
 				its own after {BREAK_SECONDS} seconds.
 			</p>
+			{#if gamesFull}
+				<p class="status buttonDanger" role="alert">
+					This group already has {limits.maxActiveGames} games open. Finish one before starting another.
+				</p>
+			{/if}
 			{#if tooMany}
 				<p class="status buttonDanger" role="alert">
-					Keep it to {GAME_LIMITS.maxTotalQuestions} questions or fewer.
+					Keep it to {limits.maxTotalQuestions} questions or fewer.
 				</p>
 			{/if}
 			{#if form?.message}
 				<p class="status buttonDanger" role="alert">{form.message}</p>
 			{/if}
-			<button class="buttonPrimary create" type="submit" disabled={isSubmitting || tooMany}>
+			<button
+				class="buttonPrimary create"
+				type="submit"
+				disabled={isSubmitting || tooMany || gamesFull}
+			>
 				{isSubmitting ? 'Creating…' : 'Create game'}
 			</button>
 		</aside>

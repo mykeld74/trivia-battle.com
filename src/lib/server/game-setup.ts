@@ -2,10 +2,12 @@ import { db } from '$lib/db'
 import { sql } from 'drizzle-orm'
 import {
 	ALL_DIFFICULTIES,
-	DEFAULT_SETUP,
+	defaultSetupFor,
 	GAME_LIMITS,
+	maxQuestionsForRound,
 	roundKey,
 	type GameSetupDefaults,
+	type GroupLimits,
 	type RoundDraft
 } from '$lib/game-setup'
 import type { RoundSetting } from '$lib/partykit-events'
@@ -31,7 +33,8 @@ function toDraft(setting: Partial<RoundSetting> & { difficulty?: string | null }
 export async function lastSetupFor(
 	orgId: string,
 	userId: string,
-	memberIds: string[]
+	memberIds: string[],
+	limits: GroupLimits = GAME_LIMITS
 ): Promise<GameSetupDefaults> {
 	const result = await db.execute(sql`
 		SELECT g.id, g.rounds, g.questions_per_round, g.timer_seconds, g.round_settings,
@@ -45,25 +48,26 @@ export async function lastSetupFor(
 		LIMIT 1
 	`)
 	const last = result.rows[0]
-	if (!last) return DEFAULT_SETUP
+	const fallback = defaultSetupFor(limits)
+	if (!last) return fallback
 
-	const rounds = clamp(Number(last.rounds) || 1, 1, GAME_LIMITS.maxRounds)
+	const rounds = clamp(Number(last.rounds) || 1, 1, limits.maxRounds)
 	let questionsPerRound = clamp(
-		Number(last.questions_per_round) || DEFAULT_SETUP.questionsPerRound,
-		GAME_LIMITS.minQuestionsPerRound,
-		GAME_LIMITS.maxQuestionsPerRound
+		Number(last.questions_per_round) || fallback.questionsPerRound,
+		limits.minQuestionsPerRound,
+		maxQuestionsForRound(limits, rounds)
 	)
-	while (rounds * questionsPerRound > GAME_LIMITS.maxTotalQuestions) questionsPerRound -= 1
+	while (rounds * questionsPerRound > limits.maxTotalQuestions) questionsPerRound -= 1
 
 	const stored = Array.isArray(last.round_settings) ? (last.round_settings as RoundSetting[]) : []
-	const fallback = toDraft({
+	const storedFallback = toDraft({
 		category: (last.category as string | null) ?? null,
 		difficulty: (last.difficulty as string | null) ?? null
 	})
 	const roundDrafts = Array.from({ length: rounds }, (_, index) =>
 		stored[index]
 			? toDraft(stored[index])
-			: { ...fallback, difficulties: [...fallback.difficulties] }
+			: { ...storedFallback, difficulties: [...storedFallback.difficulties] }
 	)
 
 	const members = new Set(memberIds)
@@ -75,9 +79,9 @@ export async function lastSetupFor(
 		rounds,
 		questionsPerRound,
 		timerSeconds: clamp(
-			Number(last.timer_seconds) || DEFAULT_SETUP.timerSeconds,
-			GAME_LIMITS.minTimerSeconds,
-			GAME_LIMITS.maxTimerSeconds
+			Number(last.timer_seconds) || fallback.timerSeconds,
+			limits.minTimerSeconds,
+			limits.maxTimerSeconds
 		),
 		sameForAll:
 			rounds > 1 && roundDrafts.every((draft) => roundKey(draft) === roundKey(roundDrafts[0])),

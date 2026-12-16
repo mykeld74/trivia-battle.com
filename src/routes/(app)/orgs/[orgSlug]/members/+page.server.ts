@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
 import { groupExclusion, member } from '$lib/schema'
+import { limitsFor } from '$lib/game-setup'
 import { requireOrgMember } from '$lib/server/org-access'
 import type { Actions, PageServerLoad } from './$types'
 
@@ -38,7 +39,9 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		},
 		currentUserRole: org.role,
 		currentUserId: session.user.id,
-		members: rows.rows as unknown as MemberRow[]
+		members: rows.rows as unknown as MemberRow[],
+		memberLimit: limitsFor(org).maxMembers,
+		adminLimit: limitsFor(org).maxAdmins
 	}
 }
 

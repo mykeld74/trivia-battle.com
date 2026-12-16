@@ -30,6 +30,9 @@
 	const adminRoles = new Set(['owner', 'admin'])
 	const canAdmin = $derived(adminRoles.has(data.currentUserRole))
 	const isOwner = $derived(data.currentUserRole === 'owner')
+	const groupFull = $derived(data.members.length >= data.memberLimit)
+	const adminSeats = $derived(data.members.filter((row) => adminRoles.has(row.role)).length)
+	const adminsFull = $derived(adminSeats >= data.adminLimit)
 
 	// Owners can't be touched, only the owner manages admins, and nobody manages themselves.
 	function canManageMember(row: { userId: string; role: string }): boolean {
@@ -175,7 +178,12 @@
 								Remove admin
 							</button>
 						{:else}
-							<button class="buttonPrimary" onclick={() => void setAdmin(member.id, true)}>
+							<button
+								class="buttonPrimary"
+								disabled={adminsFull}
+								title={adminsFull ? `Up to ${data.adminLimit} admins, including you` : undefined}
+								onclick={() => void setAdmin(member.id, true)}
+							>
 								Make admin
 							</button>
 						{/if}
@@ -242,6 +250,11 @@
 
 		<section class="card dashboardCard layoutStack">
 			<h2>Invite by email</h2>
+			<p class="muted">
+				{data.members.length} of {data.memberLimit} places filled. {adminSeats} of {data.adminLimit}
+				admin places used.
+				{#if groupFull}This group is full.{/if}
+			</p>
 			<form
 				class="layoutRow"
 				onsubmit={(event) => {
@@ -249,8 +262,15 @@
 					void sendInvite()
 				}}
 			>
-				<input type="email" bind:value={inviteEmail} placeholder="teammate@example.com" required />
-				<button class="buttonPrimary" type="submit" disabled={!canAdmin}>Invite</button>
+				<input
+					type="email"
+					bind:value={inviteEmail}
+					placeholder="teammate@example.com"
+					required
+					disabled={groupFull}
+				/>
+				<button class="buttonPrimary" type="submit" disabled={!canAdmin || groupFull}>Invite</button
+				>
 			</form>
 			{#if errorMessage}
 				<p class="status buttonDanger">{errorMessage}</p>

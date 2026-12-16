@@ -10,8 +10,9 @@ import { sql } from 'drizzle-orm'
 import { fail, redirect } from '@sveltejs/kit'
 import { z } from 'zod'
 import { requireScoreManager } from '$lib/server/org-access'
+import { openGameCount } from '$lib/server/group-limits'
 import { lastSetupFor } from '$lib/server/game-setup'
-import { GAME_LIMITS, roundSettingLabel } from '$lib/game-setup'
+import { limitsFor, roundSettingLabel, type GroupLimits } from '$lib/game-setup'
 import type { RoundSetting } from '$lib/partykit-events'
 import type { Actions, PageServerLoad } from './$types'
 
@@ -25,25 +26,23 @@ const difficultiesField = z
 	// all three is the same as any
 	.transform((list) => (list.length === 3 ? [] : list))
 
-const gameSchema = z
-	.object({
-		rounds: z.coerce.number().int().min(1).max(GAME_LIMITS.maxRounds),
-		questionsPerRound: z.coerce
-			.number()
-			.int()
-			.min(GAME_LIMITS.minQuestionsPerRound)
-			.max(GAME_LIMITS.maxQuestionsPerRound),
-		timerSeconds: z.coerce
-			.number()
-			.int()
-			.min(GAME_LIMITS.minTimerSeconds)
-			.max(GAME_LIMITS.maxTimerSeconds),
-		roundCategories: z.array(z.string().transform((value) => value || null)),
-		roundDifficulties: z.array(difficultiesField)
-	})
-	.refine((game) => game.rounds * game.questionsPerRound <= GAME_LIMITS.maxTotalQuestions, {
-		message: `Keep the game to ${GAME_LIMITS.maxTotalQuestions} questions or fewer`
-	})
+function gameSchemaFor(limits: GroupLimits) {
+	return z
+		.object({
+			rounds: z.coerce.number().int().min(1).max(limits.maxRounds),
+			questionsPerRound: z.coerce
+				.number()
+				.int()
+				.min(limits.minQuestionsPerRound)
+				.max(limits.maxQuestionsPerRound),
+			timerSeconds: z.coerce.number().int().min(limits.minTimerSeconds).max(limits.maxTimerSeconds),
+			roundCategories: z.array(z.string().transform((value) => value || null)),
+			roundDifficulties: z.array(difficultiesField)
+		})
+		.refine((game) => game.rounds * game.questionsPerRound <= limits.maxTotalQuestions, {
+			message: `Keep the game to ${limits.maxTotalQuestions} questions or fewer`
+		})
+}
 
 type MemberRow = {
 	id: string
@@ -72,10 +71,12 @@ export const load: PageServerLoad = async ({ params, request }) => {
 	])
 
 	const members = membersResult.rows as unknown as MemberRow[]
+	const limits = limitsFor(org)
 	const defaults = await lastSetupFor(
 		org.id,
 		session.user.id,
-		members.map((member) => member.id)
+		members.map((member) => member.id),
+		limits
 	)
 
 	return {
@@ -84,7 +85,9 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		currentUserId: session.user.id,
 		categories,
 		availability,
-		defaults
+		defaults,
+		limits,
+		openGames: await openGameCount(org.id)
 	}
 }
 
@@ -93,7 +96,14 @@ export const actions: Actions = {
 		const formData = await request.formData()
 		const { session, org } = await requireScoreManager(request, params.orgSlug, NOT_ALLOWED)
 
-		const parsed = gameSchema.safeParse({
+		const limits = limitsFor(org)
+		if ((await openGameCount(org.id)) >= limits.maxActiveGames) {
+			return fail(403, {
+				message: `This group already has ${limits.maxActiveGames} games open. Finish one before starting another.`
+			})
+		}
+
+		const parsed = gameSchemaFor(limits).safeParse({
 			rounds: formData.get('rounds'),
 			questionsPerRound: formData.get('questionsPerRound'),
 			timerSeconds: formData.get('timerSeconds'),

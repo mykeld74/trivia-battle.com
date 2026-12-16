@@ -5,7 +5,7 @@
 	import StatTiles from '$lib/components/admin/StatTiles.svelte'
 	import UsersTable from '$lib/components/admin/UsersTable.svelte'
 
-	let { data } = $props()
+	let { data, form } = $props()
 
 	const tiles = $derived([
 		{
@@ -64,6 +64,13 @@
 
 	<section class="card layoutStack" aria-labelledby="groupsHeading">
 		<h2 id="groupsHeading">Groups</h2>
+		<p class="muted">
+			Each group's plan sets how many rounds, questions and people it can have. Changing a plan
+			applies to new games and invites; games already running aren't touched.
+		</p>
+		{#if form?.message}
+			<p class="status buttonDanger" role="alert">{form.message}</p>
+		{/if}
 		<GroupsTable groups={data.groups} />
 	</section>
 </section>

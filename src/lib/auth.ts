@@ -14,6 +14,8 @@ import { env } from '$env/dynamic/private'
 import { db } from './db'
 import { promoteIfListedAdmin } from './server/admin'
 import { joinGroupsForDomain } from './server/domain-join'
+import { assertGroupHasAdminRoom, assertGroupHasRoom } from './server/group-limits'
+import { LARGEST_GROUP } from './game-setup'
 import { sendAccountEmail } from './server/email'
 import { enabledSocialProviders } from './server/sign-in-methods'
 
@@ -86,6 +88,27 @@ export const auth = betterAuth({
 		organization({
 			allowUserToCreateOrganization: true,
 			membershipRequests: true,
+			// This build of better-auth only accepts a number here, and uses it when listing members.
+			// The real per-group cap is enforced in the hooks below.
+			membershipLimit: LARGEST_GROUP,
+			organizationHooks: {
+				beforeCreateInvitation: async ({ organization }) => {
+					await assertGroupHasRoom(organization.id)
+				},
+				beforeAcceptInvitation: async ({ invitation, organization }) => {
+					await assertGroupHasRoom(organization.id)
+					if (invitation.role === 'admin') await assertGroupHasAdminRoom(organization.id)
+				},
+				beforeAddMember: async ({ member, organization }) => {
+					await assertGroupHasRoom(organization.id)
+					if (member.role === 'admin') await assertGroupHasAdminRoom(organization.id)
+				},
+				beforeUpdateMemberRole: async ({ member, newRole, organization }) => {
+					if (newRole === 'admin' && member.role !== 'admin' && member.role !== 'owner') {
+						await assertGroupHasAdminRoom(organization.id)
+					}
+				}
+			},
 			ac,
 			roles,
 			sendInvitationEmail: ({ email, inviter, organization, id }) =>

@@ -1,13 +1,80 @@
-/** Limits for setting up a game, shared by the setup form and the server. */
-export const GAME_LIMITS = {
-	maxRounds: 5,
+/** Limits for one group, set by its plan. */
+export type GroupLimits = {
+	maxRounds: number
+	minQuestionsPerRound: number
+	maxQuestionsPerRound: number
+	maxTotalQuestions: number
+	minTimerSeconds: number
+	maxTimerSeconds: number
+	maxPlayers: number
+	maxMembers: number
+	/** Games a group can have waiting or under way at once. */
+	maxActiveGames: number
+	/** Owner plus admins; everyone else is a player. */
+	maxAdmins: number
+}
+
+const SHARED_LIMITS = {
 	minQuestionsPerRound: 3,
 	maxQuestionsPerRound: 15,
-	maxTotalQuestions: 50,
 	minTimerSeconds: 10,
-	maxTimerSeconds: 30,
-	maxPlayers: 20
+	maxTimerSeconds: 30
 } as const
+
+/** Each plan is a set of limits. Add a plan here and it shows up for site admins to assign. */
+export const PLANS = {
+	free: {
+		label: 'Free',
+		limits: {
+			...SHARED_LIMITS,
+			maxRounds: 3,
+			maxTotalQuestions: 15,
+			maxPlayers: 20,
+			maxMembers: 20,
+			maxActiveGames: 3,
+			maxAdmins: 2
+		}
+	},
+	unlimited: {
+		label: 'Unlimited',
+		limits: {
+			...SHARED_LIMITS,
+			maxRounds: 5,
+			maxTotalQuestions: 50,
+			maxPlayers: 100,
+			maxMembers: 100,
+			maxActiveGames: 25,
+			maxAdmins: 10
+		}
+	}
+} as const satisfies Record<string, { label: string; limits: GroupLimits }>
+
+export type PlanId = keyof typeof PLANS
+
+export const DEFAULT_PLAN: PlanId = 'free'
+
+export const PLAN_IDS = Object.keys(PLANS) as PlanId[]
+
+export function isPlanId(value: unknown): value is PlanId {
+	return typeof value === 'string' && Object.hasOwn(PLANS, value)
+}
+
+/** Limits for a new game and a group on the default plan. */
+export const GAME_LIMITS: GroupLimits = PLANS[DEFAULT_PLAN].limits
+
+/** The biggest group any plan allows, for libraries that want one fixed number. */
+export const LARGEST_GROUP = Math.max(...PLAN_IDS.map((id) => PLANS[id].limits.maxMembers))
+
+/** A group's limits come from its plan. A plan this code doesn't know falls back to the default. */
+export function limitsFor(org: { plan?: string | null }): GroupLimits {
+	return isPlanId(org.plan) ? PLANS[org.plan].limits : GAME_LIMITS
+}
+
+/** The most questions one round can hold without passing the game's total. */
+export function maxQuestionsForRound(limits: GroupLimits, rounds: number): number {
+	const room = Math.floor(limits.maxTotalQuestions / Math.max(1, rounds))
+	return Math.max(limits.minQuestionsPerRound, Math.min(limits.maxQuestionsPerRound, room))
+}
 
 export const DIFFICULTIES = [
 	{ value: 'easy', label: 'Easy', points: 5 },
@@ -76,10 +143,22 @@ export type GameSetupDefaults = {
 
 export const DEFAULT_SETUP: GameSetupDefaults = {
 	rounds: 3,
-	questionsPerRound: 15,
+	questionsPerRound: 5,
 	timerSeconds: 15,
 	sameForAll: false,
 	roundDrafts: [newRoundDraft(), newRoundDraft(), newRoundDraft()],
 	playerIds: [],
 	fromLastGame: false
+}
+
+/** House defaults, trimmed to what this group's limits allow. */
+export function defaultSetupFor(limits: GroupLimits): GameSetupDefaults {
+	const rounds = Math.min(3, limits.maxRounds)
+	const questionsPerRound = Math.min(15, maxQuestionsForRound(limits, rounds))
+	return {
+		...DEFAULT_SETUP,
+		rounds,
+		questionsPerRound,
+		roundDrafts: Array.from({ length: rounds }, () => newRoundDraft())
+	}
 }

@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db } from '$lib/db'
 import { emailDomain, isPublicMailDomain } from '$lib/email-domains'
 import { groupExclusion, invitation, member, organization } from '$lib/schema'
+import { groupHasRoom } from './group-limits'
 
 type JoinCandidate = { id: string; email: string; emailVerified: boolean }
 type DomainSettings = { autoApproveEnabled?: boolean; autoApproveDomains?: string[] }
@@ -41,6 +42,7 @@ export async function joinGroupsForDomain(user: JoinCandidate): Promise<void> {
 			.where(and(eq(groupExclusion.organizationId, group.id), eq(groupExclusion.userId, user.id)))
 			.limit(1)
 		if (excluded) continue
+		if (!(await groupHasRoom(group.id))) continue
 		await db.insert(member).values({
 			id: crypto.randomUUID(),
 			organizationId: group.id,
