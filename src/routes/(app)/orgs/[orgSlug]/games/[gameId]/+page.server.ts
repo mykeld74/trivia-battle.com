@@ -1,10 +1,10 @@
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
-import { gameInvites, gamePlayers, games } from '$lib/schema'
+import { gameInvites, gamePlayers, games, questionUsage } from '$lib/schema'
 import { limitsFor } from '$lib/game-setup'
 import { enrolPlayer, ONLINE_WINDOW_SECONDS } from '$lib/server/game-lobby'
-import { eq, sql } from 'drizzle-orm'
-import { error, fail } from '@sveltejs/kit'
+import { and, eq, sql } from 'drizzle-orm'
+import { error, fail, redirect } from '@sveltejs/kit'
 import type { Actions, PageServerLoad } from './$types'
 
 export type InviteCandidate = {
@@ -40,6 +40,7 @@ export const load: PageServerLoad = async ({ params, request, depends }) => {
 	if (!game || game.orgId !== org.id) {
 		throw error(404, 'Game not found')
 	}
+	if (game.status === 'cancelled') throw error(410, 'This game was cancelled')
 
 	const isHost = game.hostUserId === session.user.id
 	const canManage = org.role === 'owner' || org.role === 'admin'
@@ -89,6 +90,32 @@ export const load: PageServerLoad = async ({ params, request, depends }) => {
 }
 
 export const actions: Actions = {
+	/** Ends a game nobody has started, so it stops counting as open and its questions can be used again. */
+	cancel: async ({ request, params }) => {
+		const { session, org } = await requireMember(request, params.orgSlug)
+		const game = await db.query.games.findFirst({ where: eq(games.id, params.gameId) })
+		if (!game || game.orgId !== org.id) throw error(404, 'Game not found')
+		const isHost = game.hostUserId === session.user.id
+		if (!isHost && org.role !== 'owner' && org.role !== 'admin') {
+			throw error(403, 'Only the host or a group admin can cancel a game')
+		}
+
+		const cancelled = await db.transaction(async (tx) => {
+			const claimed = await tx
+				.update(games)
+				.set({ status: 'cancelled', endedAt: new Date() })
+				.where(and(eq(games.id, params.gameId), eq(games.status, 'lobby')))
+				.returning({ id: games.id })
+			if (claimed.length === 0) return false
+			await tx.delete(questionUsage).where(eq(questionUsage.gameId, params.gameId))
+			await tx.delete(gameInvites).where(eq(gameInvites.gameId, params.gameId))
+			return true
+		})
+		if (!cancelled)
+			return fail(400, { message: 'Only a game that hasn’t started can be cancelled.' })
+
+		throw redirect(303, `/orgs/${org.slug}`)
+	},
 	invite: async ({ request, params }) => {
 		const { session, org } = await requireMember(request, params.orgSlug)
 		const game = await db.query.games.findFirst({ where: eq(games.id, params.gameId) })

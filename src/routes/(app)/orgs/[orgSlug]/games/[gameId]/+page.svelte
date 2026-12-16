@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms'
 	import { resolve } from '$app/paths'
 	import { onMount, untrack } from 'svelte'
 	import PartySocket from 'partysocket'
@@ -457,6 +458,17 @@
 						</button>
 					{:else}
 						<span class="muted">Waiting for the host to start…</span>
+					{/if}
+					{#if isHost || data.canManage}
+						<form
+							method="POST"
+							action="?/cancel"
+							use:enhance={({ cancel }) => {
+								if (!confirm('Cancel this game for everyone?')) cancel()
+							}}
+						>
+							<button class="buttonGhost" type="submit">Cancel game</button>
+						</form>
 					{/if}
 				</div>
 			</section>

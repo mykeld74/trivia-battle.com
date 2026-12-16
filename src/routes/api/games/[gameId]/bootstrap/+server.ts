@@ -33,6 +33,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Game not found' }, { status: 404 })
 	}
 
+	if (game.status === 'cancelled')
+		return json({ error: 'This game was cancelled' }, { status: 410 })
+
 	const membership = await db.execute(sql`
 		SELECT role, suspended FROM member
 		WHERE organization_id = ${game.orgId} AND user_id = ${sessionUser.userId}
