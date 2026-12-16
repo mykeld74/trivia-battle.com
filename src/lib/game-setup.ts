@@ -35,12 +35,12 @@ export const PLANS = {
 			maxAdmins: 2
 		}
 	},
-	unlimited: {
-		label: 'Unlimited',
+	pro: {
+		label: 'Pro',
 		limits: {
 			...SHARED_LIMITS,
-			maxRounds: 5,
-			maxTotalQuestions: 50,
+			maxRounds: 10,
+			maxTotalQuestions: 100,
 			maxPlayers: 100,
 			maxMembers: 100,
 			maxActiveGames: 25,

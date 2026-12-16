@@ -17,17 +17,17 @@ describe('group limits', () => {
 		expect(GAME_LIMITS.maxMembers).toBe(20)
 	})
 
-	it('gives an unlimited group the larger caps', () => {
-		expect(limitsFor({ plan: 'unlimited' })).toEqual(PLANS.unlimited.limits)
-		expect(PLANS.unlimited.limits.maxRounds).toBe(5)
-		expect(PLANS.unlimited.limits.maxTotalQuestions).toBe(50)
+	it('gives a Pro group the larger caps', () => {
+		expect(limitsFor({ plan: 'pro' })).toEqual(PLANS.pro.limits)
+		expect(PLANS.pro.limits.maxRounds).toBe(10)
+		expect(PLANS.pro.limits.maxTotalQuestions).toBe(100)
 	})
 
 	it('limits open games and admins per plan', () => {
 		expect(GAME_LIMITS.maxActiveGames).toBe(3)
 		expect(GAME_LIMITS.maxAdmins).toBe(2)
-		expect(PLANS.unlimited.limits.maxActiveGames).toBeGreaterThan(GAME_LIMITS.maxActiveGames)
-		expect(PLANS.unlimited.limits.maxAdmins).toBeGreaterThan(GAME_LIMITS.maxAdmins)
+		expect(PLANS.pro.limits.maxActiveGames).toBeGreaterThan(GAME_LIMITS.maxActiveGames)
+		expect(PLANS.pro.limits.maxAdmins).toBeGreaterThan(GAME_LIMITS.maxAdmins)
 	})
 
 	it('treats a missing or unknown plan as free', () => {
@@ -35,7 +35,7 @@ describe('group limits', () => {
 		expect(limitsFor({ plan: null })).toEqual(GAME_LIMITS)
 		expect(limitsFor({ plan: 'gold' })).toEqual(GAME_LIMITS)
 		expect(isPlanId('gold')).toBe(false)
-		expect(isPlanId('unlimited')).toBe(true)
+		expect(isPlanId('pro')).toBe(true)
 	})
 
 	it('never lets a plan allow more members than the largest group', () => {
@@ -47,6 +47,6 @@ describe('group limits', () => {
 		expect(maxQuestionsForRound(GAME_LIMITS, 1)).toBe(15)
 		expect(maxQuestionsForRound(GAME_LIMITS, 3)).toBe(5)
 		expect(defaultSetupFor(GAME_LIMITS).questionsPerRound).toBe(5)
-		expect(defaultSetupFor(PLANS.unlimited.limits).questionsPerRound).toBe(15)
+		expect(defaultSetupFor(PLANS.pro.limits).questionsPerRound).toBe(15)
 	})
 })
