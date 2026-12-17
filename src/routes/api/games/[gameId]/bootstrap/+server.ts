@@ -9,7 +9,7 @@ import { json } from '@sveltejs/kit'
 import { z } from 'zod'
 import type { RequestHandler } from './$types'
 
-const bootstrapSchema = z.object({ token: z.string().min(1) })
+const bootstrapSchema = z.object({ token: z.string().min(1), screen: z.boolean().optional() })
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	const internalSecret = request.headers.get('x-partykit-secret')
@@ -49,6 +49,32 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		return json({ error: 'Not in this group' }, { status: 403 })
 	}
 	const role = String(membership.rows[0].role ?? '')
+
+	// A screen only watches: the host or a group owner or admin may open one, and it never
+	// joins the game as a player.
+	if (parsed.data.screen) {
+		const canManage = role === 'owner' || role === 'admin'
+		if (!canManage && game.hostUserId !== sessionUser.userId) {
+			return json({ error: 'Only the host or a group admin can open the screen' }, { status: 403 })
+		}
+		return json({
+			userId: sessionUser.userId,
+			displayName: sessionUser.displayName,
+			isHost: game.hostUserId === sessionUser.userId,
+			canManage,
+			game: {
+				id: game.id,
+				orgId: game.orgId,
+				hostUserId: game.hostUserId,
+				timerSeconds: game.timerSeconds,
+				totalQuestions: game.totalQuestions,
+				rounds: game.rounds,
+				questionsPerRound: game.questionsPerRound,
+				roundSettings: game.roundSettings ?? [],
+				status: game.status
+			}
+		})
+	}
 
 	const enrolment = await db.query.gamePlayers.findFirst({
 		where: and(eq(gamePlayers.gameId, params.gameId), eq(gamePlayers.userId, sessionUser.userId))

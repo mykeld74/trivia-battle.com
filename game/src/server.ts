@@ -22,7 +22,8 @@ import {
 	type PendingAction
 } from './state'
 
-type ConnState = { userId: string }
+/** A screen (TV) connection has no userId: it watches and never counts as a player. */
+type ConnState = { userId?: string; screen?: boolean }
 
 /** Answers that arrive this long after the deadline still count (network lag). */
 const ANSWER_GRACE_MS = 500
@@ -70,14 +71,15 @@ export class TriviaGame extends Server {
 	}
 
 	async onConnect(connection: Connection<ConnState>, ctx: ConnectionContext) {
-		const token = new URL(ctx.request.url).searchParams.get('token') ?? ''
-		const result = token ? await bootstrap(this.settings, this.game.gameId, token) : null
+		const params = new URL(ctx.request.url).searchParams
+		const token = params.get('token') ?? ''
+		const isScreen = params.get('view') === 'screen'
+		const result = token ? await bootstrap(this.settings, this.game.gameId, token, isScreen) : null
 		if (!result) {
 			connection.close(4001, 'Not allowed in this game')
 			return
 		}
 
-		connection.setState({ userId: result.userId })
 		const { game } = this
 		if (!game.orgId) {
 			game.orgId = result.game.orgId
@@ -90,6 +92,16 @@ export class TriviaGame extends Server {
 			game.roundSettings = result.game.roundSettings ?? []
 			game.hostUserId = result.game.hostUserId
 		}
+
+		if (isScreen) {
+			// Only the host or a group owner or admin may open a screen (the website checks).
+			connection.setState({ screen: true })
+			await this.save()
+			this.sendTo(connection, this.snapshotFor(''))
+			return
+		}
+
+		connection.setState({ userId: result.userId })
 
 		const existing = game.players[result.userId]
 		if (existing) {
@@ -149,7 +161,8 @@ export class TriviaGame extends Server {
 		} catch {
 			return
 		}
-		const sender = connection.state ? this.game.players[connection.state.userId] : undefined
+		const senderId = connection.state?.userId
+		const sender = senderId ? this.game.players[senderId] : undefined
 		if (!sender) return
 		const isHost = sender.userId === this.game.hostUserId
 

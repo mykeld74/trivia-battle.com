@@ -460,6 +460,15 @@
 						<span class="muted">Waiting for the host to start…</span>
 					{/if}
 					{#if isHost || data.canManage}
+						<a
+							class="buttonGhost"
+							href={resolve('/(app)/orgs/[orgSlug]/games/[gameId]/screen', {
+								orgSlug: data.org.slug,
+								gameId: data.game.id
+							})}
+							target="_blank"
+							rel="noopener">Open TV screen</a
+						>
 						<form
 							method="POST"
 							action="?/cancel"

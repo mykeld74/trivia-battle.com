@@ -97,12 +97,13 @@ async function callWithRetry(
 export async function bootstrap(
 	env: GameEnv,
 	gameId: string,
-	token: string
+	token: string,
+	screen = false
 ): Promise<BootstrapResponse | null> {
 	try {
 		const response = await callWithRetry(env, `/api/games/${gameId}/bootstrap`, {
 			method: 'POST',
-			body: JSON.stringify({ token })
+			body: JSON.stringify({ token, screen })
 		})
 		return (await response.json()) as BootstrapResponse
 	} catch {

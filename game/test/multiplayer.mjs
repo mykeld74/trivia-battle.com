@@ -64,6 +64,8 @@ const app = createServer(async (req, res) => {
 		const match = /^tok-(\d+)$/.exec(body?.token ?? '')
 		if (!match) return send(401, { error: 'Unauthorized' })
 		const n = Number(match[1])
+		// A screen is for the host or an admin only (players 1 and 2 here).
+		if (body?.screen && n > 2) return send(403, { error: 'Only the host or a group admin' })
 		return send(200, {
 			userId: `u${n}`,
 			displayName: `Player ${n}`,
@@ -258,6 +260,39 @@ async function main() {
 	await waitFor(() => players.every((p) => p.last('game:state')), 'everyone to get the lobby state')
 	check(host.last('game:state').youAreHost, 'player 1 is the host')
 
+	// --- A screen (TV) watches without becoming a player ---
+	const screenEvents = []
+	const screen = new PartySocket({
+		host: `127.0.0.1:${GAME_PORT}`,
+		room: GAME_ID,
+		query: { token: 'tok-1', view: 'screen' },
+		maxRetries: 100,
+		minReconnectionDelay: 200,
+		maxReconnectionDelay: 1000
+	})
+	screen.addEventListener('message', (event) => screenEvents.push(JSON.parse(event.data)))
+	await waitFor(() => screenEvents.some((e) => e.type === 'game:state'), 'the screen to get state')
+	const screenState = screenEvents.find((e) => e.type === 'game:state')
+	check(screenState.phase === 'lobby', 'the screen sees the lobby')
+	check(
+		screenState.players.length === PLAYERS && !screenState.youAreHost,
+		'the screen is not counted as a player and is not the host'
+	)
+	let refusedCode = 0
+	const stranger = new PartySocket({
+		host: `127.0.0.1:${GAME_PORT}`,
+		room: GAME_ID,
+		query: { token: 'tok-5', view: 'screen' },
+		maxRetries: 0
+	})
+	stranger.addEventListener('close', (event) => (refusedCode = event.code))
+	await waitFor(() => refusedCode !== 0, 'a regular player to be refused a screen')
+	check(refusedCode === 4001, 'a regular player cannot open the screen')
+	// The host's own account on a screen must not be able to start the game.
+	screen.send(JSON.stringify({ type: 'host:start' }))
+	await sleep(500)
+	check(!observer.last('game:countdown'), 'a screen cannot start the game')
+
 	host.send({ type: 'host:start' })
 	await waitFor(() => observer.last('game:countdown'), 'countdown')
 	const countdown = observer.last('game:countdown')
@@ -402,6 +437,26 @@ async function main() {
 		'saved results match the final scoreboard'
 	)
 
+	await waitFor(
+		() => screenEvents.some((e) => e.type === 'game:finished' || e.leaderboard),
+		'the screen to see final scores',
+		30_000
+	)
+	const screenTypes = new Set(screenEvents.map((e) => e.type))
+	check(
+		['game:countdown', 'game:question-start', 'game:reveal', 'game:round-break'].every((type) =>
+			screenTypes.has(type)
+		),
+		'the screen saw the countdown, questions, reveals and the round break'
+	)
+	check(
+		screenEvents
+			.filter((e) => e.type === 'game:answer-received')
+			.every((e) => e.totalPlayers <= PLAYERS),
+		'the screen never inflated the player count'
+	)
+
+	screen.close()
 	for (const p of players) p.socket.close()
 	await stopWorker()
 	app.close()
