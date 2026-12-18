@@ -32,3 +32,6 @@ vite.config.ts.timestamp-*
 # Local scratch: redesign backups and the old PartyKit server state
 .redesign-backup
 .partykit
+
+# Hand-written question banks (scripts/import-questions.mjs)
+.question-banks
