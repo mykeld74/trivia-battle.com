@@ -2,6 +2,9 @@
 	import { resolve } from '$app/paths'
 	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
 	import LogoMark from '$lib/components/LogoMark.svelte'
+	import { formatQuestionCount } from '$lib/trivia-format'
+
+	let { data } = $props()
 </script>
 
 <svelte:head>
@@ -88,8 +91,9 @@
 				<span class="stepNum">02</span>
 				<h3>Pick the round</h3>
 				<p>
-					Choose a category and difficulty, or mix them up. Questions are drawn from a bank of more
-					than 6,500.
+					Choose a category and difficulty, or mix them up. Questions are drawn from a bank of {formatQuestionCount(
+						data.bankStats.questions
+					)}.
 				</p>
 			</li>
 			<li style="--stepColor: var(--cyan)">

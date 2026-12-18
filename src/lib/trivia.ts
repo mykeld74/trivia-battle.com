@@ -30,6 +30,20 @@ export async function getQuestionCategories(): Promise<string[]> {
 	return rows.map((row) => row.category)
 }
 
+/** Headline numbers for the sign-in and landing pages, so they never need hand-editing. */
+export async function getBankStats() {
+	const [row] = await db
+		.select({
+			categories: sql<number>`count(distinct ${questionsCache.category})`.mapWith(Number),
+			questions: sql<number>`count(*)`.mapWith(Number)
+		})
+		.from(questionsCache)
+
+	return { categories: row?.categories ?? 0, questions: row?.questions ?? 0 }
+}
+
+export type BankStats = Awaited<ReturnType<typeof getBankStats>>
+
 export async function selectQuestionsForGame({
 	orgId,
 	count,

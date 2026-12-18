@@ -1,5 +1,6 @@
 import { auth } from '$lib/auth'
 import { redirect } from '@sveltejs/kit'
+import { getBankStats } from '$lib/trivia'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ request }) => {
@@ -8,5 +9,5 @@ export const load: PageServerLoad = async ({ request }) => {
 		throw redirect(302, '/dashboard')
 	}
 
-	return {}
+	return { bankStats: await getBankStats() }
 }

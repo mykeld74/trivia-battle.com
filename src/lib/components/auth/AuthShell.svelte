@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte'
 	import { resolve } from '$app/paths'
+	import { page } from '$app/state'
+	import { formatQuestionCount } from '$lib/trivia-format'
 	import LogoMark from '$lib/components/LogoMark.svelte'
 
 	type Props = {
@@ -10,11 +12,16 @@
 		children: Snippet
 	}
 
-	let {
-		headline,
-		footnote = '13 categories · 6,500+ questions · live scoring',
-		children
-	}: Props = $props()
+	let { headline, footnote, children }: Props = $props()
+
+	const stats = $derived(
+		page.data.bankStats as { categories: number; questions: number } | undefined
+	)
+	const defaultFootnote = $derived(
+		stats
+			? `${stats.categories} categories · ${formatQuestionCount(stats.questions)} questions · live scoring`
+			: 'Live trivia for groups · live scoring'
+	)
 
 	const plainLines = $derived(headline.slice(0, -1))
 	const accentLine = $derived(headline.at(-1) ?? '')
@@ -33,7 +40,7 @@
 				>
 			</p>
 		</div>
-		<p class="muted">{footnote}</p>
+		<p class="muted">{footnote ?? defaultFootnote}</p>
 	</section>
 
 	<section class="authPanel">
