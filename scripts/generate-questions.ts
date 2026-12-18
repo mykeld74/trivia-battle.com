@@ -406,10 +406,11 @@ async function main() {
       existingMap.set(key, [...(existingMap.get(key) || []), q.questionText])
     }
 
-    let inserted = 0
+    let inserted: number
     if (outFile) {
       collected.push(...valid)
-      have.set(`${category}|${difficulty}`, (have.get(`${category}|${difficulty}`) ?? 0) + valid.length)
+      const haveKey = `${category}|${difficulty}`
+      have.set(haveKey, (have.get(haveKey) ?? 0) + valid.length)
       writeCollected()
       inserted = valid.length
     } else {
