@@ -74,9 +74,9 @@ const REVEAL_DELAY_MS = 4000
 const ROUND_BREAK_MS = 30_000
 const MIN_PLAYERS_TO_START = process.env.NODE_ENV === 'production' ? 2 : 1
 const DIFFICULTY_POINTS: Record<string, number> = {
-	hard: 10,
-	medium: 7,
-	easy: 5
+	hard: 125,
+	medium: 100,
+	easy: 75
 }
 
 function shuffle<T>(items: T[]): T[] {

@@ -9,7 +9,7 @@ import { games, questionUsage, questionsCache } from '$lib/schema'
 export const QUESTION_REUSE_DAYS = 365
 
 /** Only games that actually started count; questions in a game nobody played stay available. */
-const PLAYED_STATUSES = ['active', 'finished']
+export const PLAYED_STATUSES = ['active', 'finished']
 
 export type CachedQuestion = {
 	id: string
@@ -29,6 +29,18 @@ export async function getQuestionCategories(): Promise<string[]> {
 
 	return rows.map((row) => row.category)
 }
+
+/** Every category with its question count, biggest first, for the landing page. */
+export async function getCategoryCounts(): Promise<CategoryCount[]> {
+	const questions = sql<number>`count(*)`.mapWith(Number)
+	return db
+		.select({ category: questionsCache.category, questions })
+		.from(questionsCache)
+		.groupBy(questionsCache.category)
+		.orderBy(sql`count(*) desc`, questionsCache.category)
+}
+
+export type CategoryCount = { category: string; questions: number }
 
 /** Headline numbers for the sign-in and landing pages, so they never need hand-editing. */
 export async function getBankStats() {
@@ -59,21 +71,7 @@ export async function selectQuestionsForGame({
 	/** Questions already picked for earlier rounds of the same game. */
 	excludeIds?: string[]
 }): Promise<CachedQuestion[]> {
-	const reuseCutoff = new Date(Date.now() - QUESTION_REUSE_DAYS * 24 * 60 * 60 * 1000)
-
-	const recentlyUsed = await db
-		.select({ questionId: questionUsage.questionId })
-		.from(questionUsage)
-		.innerJoin(games, eq(games.id, questionUsage.gameId))
-		.where(
-			and(
-				eq(questionUsage.orgId, orgId),
-				gte(questionUsage.askedAt, reuseCutoff),
-				inArray(games.status, PLAYED_STATUSES)
-			)
-		)
-
-	const usedQuestionIds = [...recentlyUsed.map((row) => row.questionId), ...excludeIds]
+	const usedQuestionIds = [...(await recentlyUsedQuestionIds(orgId)), ...excludeIds]
 
 	const filters = []
 	if (category) {
@@ -93,15 +91,38 @@ export async function selectQuestionsForGame({
 		.orderBy(sql`random()`)
 		.limit(count)
 
-	return rows.map((row) => ({
+	return rows.map(toCachedQuestion)
+}
+
+export function toCachedQuestion(row: typeof questionsCache.$inferSelect): CachedQuestion {
+	return {
 		id: row.id,
 		externalId: row.externalId,
 		questionText: row.questionText,
 		correctAnswer: row.correctAnswer,
-		incorrectAnswers: row.incorrectAnswers as string[],
+		incorrectAnswers: row.incorrectAnswers,
 		category: row.category,
 		difficulty: row.difficulty
-	}))
+	}
+}
+
+/** Questions this group has been asked within QUESTION_REUSE_DAYS. */
+export async function recentlyUsedQuestionIds(orgId: string): Promise<string[]> {
+	const reuseCutoff = new Date(Date.now() - QUESTION_REUSE_DAYS * 24 * 60 * 60 * 1000)
+
+	const rows = await db
+		.select({ questionId: questionUsage.questionId })
+		.from(questionUsage)
+		.innerJoin(games, eq(games.id, questionUsage.gameId))
+		.where(
+			and(
+				eq(questionUsage.orgId, orgId),
+				gte(questionUsage.askedAt, reuseCutoff),
+				inArray(games.status, PLAYED_STATUSES)
+			)
+		)
+
+	return rows.map((row) => row.questionId)
 }
 
 export type QuestionAvailability = {

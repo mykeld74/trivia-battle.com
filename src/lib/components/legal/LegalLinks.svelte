@@ -169,66 +169,6 @@
 		backdrop-filter: blur(3px);
 	}
 
-	/* Open: rise and settle. Close (.closing): drop away, then the dialog closes on animationend. */
-	dialog[open] {
-		animation: legalIn 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
-	}
-
-	dialog[open]::backdrop {
-		animation: backdropIn 260ms ease-out;
-	}
-
-	dialog.closing {
-		animation: legalOut 180ms ease-in forwards;
-	}
-
-	dialog.closing::backdrop {
-		animation: backdropOut 180ms ease-in forwards;
-	}
-
-	@keyframes legalIn {
-		from {
-			opacity: 0;
-			transform: translateY(24px) scale(0.96);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-
-	@keyframes legalOut {
-		from {
-			opacity: 1;
-			transform: none;
-		}
-		to {
-			opacity: 0;
-			transform: translateY(16px) scale(0.97);
-		}
-	}
-
-	@keyframes backdropIn {
-		from {
-			opacity: 0;
-		}
-	}
-
-	@keyframes backdropOut {
-		to {
-			opacity: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		dialog[open],
-		dialog[open]::backdrop,
-		dialog.closing,
-		dialog.closing::backdrop {
-			animation: none;
-		}
-	}
-
 	/* Lock the page behind the modal so only the modal's text scrolls. The gutter keeps the
 	   page's scrollbar space, so the layout doesn't jump sideways when it opens. */
 	:global(html:has(dialog.legalDialog[open])) {

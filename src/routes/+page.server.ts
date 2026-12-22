@@ -1,6 +1,6 @@
 import { auth } from '$lib/auth'
 import { redirect } from '@sveltejs/kit'
-import { getBankStats } from '$lib/trivia'
+import { getBankStats, getCategoryCounts } from '$lib/trivia'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ request }) => {
@@ -9,5 +9,6 @@ export const load: PageServerLoad = async ({ request }) => {
 		throw redirect(302, '/dashboard')
 	}
 
-	return { bankStats: await getBankStats() }
+	const [bankStats, categories] = await Promise.all([getBankStats(), getCategoryCounts()])
+	return { bankStats, categories }
 }

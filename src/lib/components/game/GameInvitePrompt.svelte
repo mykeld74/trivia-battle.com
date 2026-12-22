@@ -18,13 +18,19 @@
 	}
 
 	const decline = () => invite && void gameAlerts.respond(invite.gameId, false)
+
+	// Keeps the text in place while the modal animates out after the invite is answered.
+	let shown = $state<typeof invite>()
+	$effect(() => {
+		if (invite) shown = invite
+	})
 </script>
 
 <Modal open={Boolean(invite)} title="You're invited to play" onclose={decline}>
-	{#if invite}
+	{#if shown}
 		<p>
-			<strong>{invite.invitedBy}</strong> invited you to a game in
-			<strong>{invite.orgName}</strong>.
+			<strong>{shown.invitedBy}</strong> invited you to a game in
+			<strong>{shown.orgName}</strong>.
 		</p>
 		<div class="layoutRow">
 			<button class="buttonPrimary" type="button" onclick={join}>Join game</button>

@@ -2,6 +2,9 @@
 export type RoundSetting = {
 	category: string | null
 	difficulties: string[]
+	/** Set when the round is a pre-built one: which saved round, and its number in the category. */
+	presetId?: string
+	prebuilt?: number
 }
 
 export type RoundInfo = {

@@ -24,6 +24,19 @@ export const questionsCache = pgTable('questions_cache', {
 	cachedAt: timestamp('cached_at', { withTimezone: false }).defaultNow()
 })
 
+/** A fixed, saved set of 15 questions in one category that hosts can drop into a game. */
+export const prebuiltRounds = pgTable(
+	'prebuilt_rounds',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		category: text('category').notNull(),
+		number: integer('number').notNull(),
+		questionIds: jsonb('question_ids').$type<string[]>().notNull(),
+		createdAt: timestamp('created_at', { withTimezone: false }).defaultNow()
+	},
+	(table) => [unique().on(table.category, table.number)]
+)
+
 export const questionUsage = pgTable('question_usage', {
 	id: uuid('id').defaultRandom().primaryKey(),
 	gameId: uuid('game_id').notNull(),

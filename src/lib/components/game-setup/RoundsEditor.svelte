@@ -1,6 +1,14 @@
 <script lang="ts">
-	import { availableFor, roundKey, type Availability, type RoundDraft } from '$lib/game-setup'
+	import {
+		availableFor,
+		roundKey,
+		type Availability,
+		type PrebuiltOption,
+		type RoundDraft
+	} from '$lib/game-setup'
+	import { PREBUILT_MIX, PREBUILT_SIZE } from '$lib/prebuilt'
 	import DifficultyPicker from './DifficultyPicker.svelte'
+	import RoundSource from './RoundSource.svelte'
 
 	type Props = {
 		rounds: RoundDraft[]
@@ -8,6 +16,9 @@
 		questionsPerRound: number
 		categories: string[]
 		availability: Availability[]
+		prebuilt: PrebuiltOption[]
+		/** False when the game's question limit has no room for rounds of the pre-built size. */
+		prebuiltFits: boolean
 	}
 
 	let {
@@ -15,14 +26,19 @@
 		sameForAll = $bindable(),
 		questionsPerRound,
 		categories,
-		availability
+		availability,
+		prebuilt,
+		prebuiltFits
 	}: Props = $props()
 
 	const visibleRounds = $derived(sameForAll ? rounds.slice(0, 1) : rounds)
 
 	// Rounds with identical filters draw from the same pool, so count their demand together.
 	function shortfall(round: RoundDraft): boolean {
-		const matching = rounds.filter((other) => roundKey(other) === roundKey(round)).length
+		if (!sameForAll && round.presetId) return false
+		const matching = rounds.filter(
+			(other) => !other.presetId && roundKey(other) === roundKey(round)
+		).length
 		const demand = (sameForAll ? rounds.length : matching) * questionsPerRound
 		return availableFor(availability, round) < demand
 	}
@@ -40,23 +56,34 @@
 		{#each visibleRounds as round, index (index)}
 			{@const name = sameForAll ? 'All rounds' : `Round ${index + 1}`}
 			{@const short = shortfall(round)}
+			{@const preset = !sameForAll && Boolean(round.presetId)}
 			<div class="row" class:short role="row">
 				<span class="number" role="cell">{sameForAll ? 'All' : index + 1}</span>
 				<span role="cell">
-					<select bind:value={round.category} aria-label={`${name} category`}>
-						<option value="">Any category</option>
-						{#each categories as category (category)}
-							<option value={category}>{category}</option>
-						{/each}
-					</select>
+					<RoundSource
+						{round}
+						{categories}
+						prebuilt={sameForAll ? [] : prebuilt}
+						taken={rounds.flatMap((other) => other.presetId ?? [])}
+						{prebuiltFits}
+						label={`${name} category`}
+					/>
 				</span>
 				<span role="cell">
-					<DifficultyPicker bind:selected={round.difficulties} label={`${name} difficulty`} />
+					{#if preset}
+						<span class="muted mix">
+							{PREBUILT_MIX.easy} easy · {PREBUILT_MIX.medium} medium · {PREBUILT_MIX.hard} hard
+						</span>
+					{:else}
+						<DifficultyPicker bind:selected={round.difficulties} label={`${name} difficulty`} />
+					{/if}
 				</span>
 				<span class="supply" role="cell" aria-live="polite">
 					<span
-						><strong>{availableFor(availability, round)}</strong><span class="unit">
-							questions available</span
+						><strong>{preset ? PREBUILT_SIZE : availableFor(availability, round)}</strong><span
+							class="unit"
+						>
+							{preset ? 'questions, ready' : 'questions available'}</span
 						></span
 					>
 					{#if short}<em>Not enough</em>{/if}
@@ -64,6 +91,12 @@
 			</div>
 		{/each}
 	</div>
+
+	{#if prebuilt.length > 0 && !sameForAll && !prebuiltFits}
+		<p class="muted mix">
+			Pre-built rounds are {PREBUILT_SIZE} questions each. Use fewer rounds to pick one.
+		</p>
+	{/if}
 
 	<label class="check">
 		<input type="checkbox" bind:checked={sameForAll} />
@@ -75,6 +108,7 @@
 		{@const source = sameForAll ? rounds[0] : rounds[index]}
 		<input type="hidden" name="roundCategory" value={source.category} />
 		<input type="hidden" name="roundDifficulty" value={source.difficulties.join(',')} />
+		<input type="hidden" name="roundPreset" value={sameForAll ? '' : (source.presetId ?? '')} />
 	{/each}
 </div>
 
@@ -131,11 +165,6 @@
 		color: var(--accentText);
 	}
 
-	select {
-		min-height: 44px;
-		padding-block: 0.5rem;
-	}
-
 	.supplyHead,
 	.supply {
 		text-align: right;
@@ -162,6 +191,10 @@
 		font-style: normal;
 		font-weight: 700;
 		color: var(--dangerText);
+	}
+
+	.mix {
+		font-size: 0.875rem;
 	}
 
 	.check {

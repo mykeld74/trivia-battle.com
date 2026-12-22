@@ -10,10 +10,10 @@ import {
 } from './game-setup'
 
 describe('group limits', () => {
-	it('caps a free group at 3 rounds, 15 questions and 20 people', () => {
+	it('caps a free group at 3 rounds, 45 questions and 20 people', () => {
 		expect(limitsFor({ plan: 'free' })).toEqual(GAME_LIMITS)
 		expect(GAME_LIMITS.maxRounds).toBe(3)
-		expect(GAME_LIMITS.maxTotalQuestions).toBe(15)
+		expect(GAME_LIMITS.maxTotalQuestions).toBe(45)
 		expect(GAME_LIMITS.maxMembers).toBe(20)
 	})
 
@@ -43,10 +43,10 @@ describe('group limits', () => {
 			expect(plan.limits.maxMembers).toBeLessThanOrEqual(LARGEST_GROUP)
 	})
 
-	it('keeps a free game inside 15 questions', () => {
+	it('lets a free game have 3 rounds of up to 15 questions', () => {
 		expect(maxQuestionsForRound(GAME_LIMITS, 1)).toBe(15)
-		expect(maxQuestionsForRound(GAME_LIMITS, 3)).toBe(5)
-		expect(defaultSetupFor(GAME_LIMITS).questionsPerRound).toBe(5)
+		expect(maxQuestionsForRound(GAME_LIMITS, 3)).toBe(15)
+		expect(defaultSetupFor(GAME_LIMITS).questionsPerRound).toBe(15)
 		expect(defaultSetupFor(PLANS.pro.limits).questionsPerRound).toBe(15)
 	})
 })

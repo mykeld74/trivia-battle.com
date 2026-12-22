@@ -9,6 +9,7 @@
 		newRoundDraft,
 		type RoundDraft
 	} from '$lib/game-setup'
+	import { PREBUILT_SIZE } from '$lib/prebuilt'
 	import { untrack } from 'svelte'
 
 	let { data, form } = $props()
@@ -51,6 +52,13 @@
 			rounds = rounds.slice(0, wanted)
 		}
 	})
+
+	// A pre-built round is a fixed size, so it sets the length of every round in the game.
+	const hasPrebuilt = $derived(!sameForAll && rounds.some((round) => round.presetId))
+	$effect(() => {
+		if (hasPrebuilt) questionsPerRound = PREBUILT_SIZE
+	})
+	const prebuiltFits = $derived(maxQuestionsForRound(limits, roundCount) >= PREBUILT_SIZE)
 
 	const gamesFull = $derived(data.openGames >= limits.maxActiveGames)
 	const questionsMax = $derived(maxQuestionsForRound(limits, roundCount))
@@ -123,8 +131,9 @@
 					<NumberStepper
 						label="Questions per round"
 						name="questionsPerRound"
-						min={limits.minQuestionsPerRound}
-						max={questionsMax}
+						min={hasPrebuilt ? PREBUILT_SIZE : limits.minQuestionsPerRound}
+						max={hasPrebuilt ? PREBUILT_SIZE : questionsMax}
+						hint={hasPrebuilt ? `Set by your pre-built round` : undefined}
 						bind:value={questionsPerRound}
 					/>
 					<NumberStepper
@@ -146,6 +155,8 @@
 					{questionsPerRound}
 					categories={data.categories}
 					availability={data.availability}
+					prebuilt={data.prebuilt}
+					{prebuiltFits}
 				/>
 			</section>
 

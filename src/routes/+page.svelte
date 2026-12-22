@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
+	import CategoryBand from '$lib/components/landing/CategoryBand.svelte'
 	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
 	import LogoMark from '$lib/components/LogoMark.svelte'
 	import { formatQuestionCount } from '$lib/trivia-format'
@@ -62,19 +63,12 @@
 				<li><span class="chip chipD">D</span>Neptune</li>
 			</ul>
 			<div class="demoFoot">
-				<span>6 of 8 players answered</span><span class="accent">Medium · 7 pts</span>
+				<span>6 of 8 players answered</span><span class="accent">Medium · 100 pts</span>
 			</div>
 		</div>
 	</section>
 
-	<section id="categories" class="band">
-		<ul class="wrap categoryList">
-			{#each ['History', 'Science', 'Geography', 'Music', 'Movies & TV', 'Sports', 'Entertainment', 'General Knowledge', 'Video Games', 'Star Wars', 'Books & Art', 'Animals', 'Mythology'] as category, i (category)}
-				{#if i > 0}<li class="star" aria-hidden="true">✦</li>{/if}
-				<li>{category}</li>
-			{/each}
-		</ul>
-	</section>
+	<CategoryBand categories={data.categories} />
 
 	<section id="how" class="wrap section">
 		<h2 class="display sectionTitle">Three steps to<br />showtime</h2>
@@ -117,9 +111,9 @@
 				</p>
 			</div>
 			<div class="pointTiles">
-				<div><span style="color: var(--marquee)">5</span>Easy</div>
-				<div><span style="color: var(--flame)">7</span>Medium</div>
-				<div><span style="color: var(--cyan)">10</span>Hard</div>
+				<div><span style="color: var(--marquee)">75</span>Easy</div>
+				<div><span style="color: var(--flame)">100</span>Medium</div>
+				<div><span style="color: var(--cyan)">125</span>Hard</div>
 			</div>
 		</div>
 	</section>
@@ -348,30 +342,6 @@
 		font-weight: 700;
 	}
 
-	.band {
-		background: var(--bgBand);
-		border-block: 1px solid var(--line);
-	}
-
-	.categoryList {
-		list-style: none;
-		margin-block: 0;
-		padding-block: 1.75rem;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 1.75rem;
-		justify-content: center;
-		font-family: var(--fontDisplay);
-		font-weight: 800;
-		font-size: 1.625rem;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-	}
-
-	.star {
-		color: var(--accentText);
-	}
-
 	.section {
 		padding-block: 7rem;
 	}
@@ -462,7 +432,7 @@
 		display: block;
 		font-family: var(--fontDisplay);
 		font-weight: 900;
-		font-size: 4.5rem;
+		font-size: clamp(3rem, 8vw, 4.5rem);
 		line-height: 1;
 		margin-bottom: 0.5rem;
 		letter-spacing: 0;

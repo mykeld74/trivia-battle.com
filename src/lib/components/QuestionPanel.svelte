@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DIFFICULTIES } from '$lib/game-setup'
 	import type { GamePhase, PlayerResult, QuestionPayload } from '$lib/partykit-events'
 
 	type QuestionPanelProps = {
@@ -54,10 +55,7 @@
 	function pointsForDifficulty(difficulty: string | null): number | null {
 		if (!difficulty) return null
 		const normalizedDifficulty = difficulty.toLowerCase()
-		if (normalizedDifficulty === 'hard') return 10
-		if (normalizedDifficulty === 'medium') return 7
-		if (normalizedDifficulty === 'easy') return 5
-		return null
+		return DIFFICULTIES.find((option) => option.value === normalizedDifficulty)?.points ?? null
 	}
 
 	function isCorrectChoice(choice: string): boolean {

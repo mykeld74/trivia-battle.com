@@ -102,7 +102,8 @@ export function shuffle<T>(items: T[]): T[] {
 	return copy
 }
 
-const DIFFICULTY_POINTS: Record<string, number> = { hard: 10, medium: 7, easy: 5 }
+// Keep in step with DIFFICULTIES in the website's src/lib/game-setup.ts.
+const DIFFICULTY_POINTS: Record<string, number> = { hard: 125, medium: 100, easy: 75 }
 
 export function pointsForDifficulty(difficulty: string): number {
 	return DIFFICULTY_POINTS[difficulty.toLowerCase()] ?? DIFFICULTY_POINTS.easy

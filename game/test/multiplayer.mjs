@@ -26,7 +26,7 @@ const ROUNDS = 2
 const PER_ROUND = 3
 const TIMER_SECONDS = 4
 const FINISH_FAILURES = 2
-const POINTS = { easy: 5, medium: 7, hard: 10 }
+const POINTS = { easy: 75, medium: 100, hard: 125 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const failures = []

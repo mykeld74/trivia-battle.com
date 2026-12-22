@@ -28,7 +28,7 @@ export const PLANS = {
 		limits: {
 			...SHARED_LIMITS,
 			maxRounds: 3,
-			maxTotalQuestions: 15,
+			maxTotalQuestions: 45,
 			maxPlayers: 20,
 			maxMembers: 20,
 			maxActiveGames: 3,
@@ -77,15 +77,25 @@ export function maxQuestionsForRound(limits: GroupLimits, rounds: number): numbe
 }
 
 export const DIFFICULTIES = [
-	{ value: 'easy', label: 'Easy', points: 5 },
-	{ value: 'medium', label: 'Medium', points: 7 },
-	{ value: 'hard', label: 'Hard', points: 10 }
+	{ value: 'easy', label: 'Easy', points: 75 },
+	{ value: 'medium', label: 'Medium', points: 100 },
+	{ value: 'hard', label: 'Hard', points: 125 }
 ] as const
 
 export type RoundDraft = {
 	category: string
 	/** Selected difficulties; all three (or none) means any. */
 	difficulties: string[]
+	/** A pre-built round; its category and questions are already fixed. */
+	presetId?: string
+}
+
+export type PrebuiltOption = {
+	id: string
+	category: string
+	number: number
+	/** This group has already played it within the question reuse window. */
+	played: boolean
 }
 
 export const ALL_DIFFICULTIES: string[] = DIFFICULTIES.map((option) => option.value)
@@ -125,7 +135,9 @@ export function difficultyLabel(difficulties: string[] | null | undefined): stri
 export function roundSettingLabel(setting: {
 	category: string | null
 	difficulties?: string[] | null
+	prebuilt?: number
 }): string {
+	if (setting.prebuilt) return `${setting.category} #${setting.prebuilt} · Pre-built`
 	return `${setting.category ?? 'Any category'} · ${difficultyLabel(setting.difficulties)}`
 }
 

@@ -28,7 +28,8 @@
 		"generate-questions": "dotenv -e .env -- tsx scripts/generate-questions.ts",
 		"export-gen-questions": "dotenv -e .env -- tsx scripts/export-gen-questions.ts",
 		"verify-questions": "dotenv -e .env -- tsx scripts/verify-questions.ts",
-		"apply-question-fixes": "dotenv -e .env -- tsx scripts/apply-question-fixes.ts"
+		"apply-question-fixes": "dotenv -e .env -- tsx scripts/apply-question-fixes.ts",
+		"build-rounds": "dotenv -e .env -- tsx scripts/build-prebuilt-rounds.ts"
 	},
 	"devDependencies": {
 		"@better-auth/cli": "~1.4.21",
