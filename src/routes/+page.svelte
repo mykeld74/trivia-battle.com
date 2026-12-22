@@ -106,8 +106,8 @@
 			<div>
 				<h2 class="display sectionTitle">Harder questions.<br />Bigger points.</h2>
 				<p class="scoringText">
-					Every question carries its difficulty on its sleeve, so the brave get rewarded and nobody
-					falls too far behind on the easy ones.
+					Every question carries a difficulty rating, so the harder the questions, the bigger the
+					points.
 				</p>
 			</div>
 			<div class="pointTiles">
