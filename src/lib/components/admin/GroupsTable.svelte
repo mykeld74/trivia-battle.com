@@ -18,8 +18,8 @@
 					<th scope="col">Group</th>
 					<th scope="col">Owner</th>
 					<th scope="col" class="num">Members</th>
-					<th scope="col" class="num">Games (30 days)</th>
-					<th scope="col" class="num">Games total</th>
+					<th scope="col" class="num">30 days</th>
+					<th scope="col" class="num">Games</th>
 					<th scope="col">Last game</th>
 					<th scope="col">Created</th>
 					<th scope="col">Plan</th>
@@ -28,13 +28,16 @@
 			<tbody>
 				{#each groups as group (group.id)}
 					<tr>
-						<td><strong>{group.name}</strong> <span class="muted">/{group.slug}</span></td>
+						<td class="group">
+							<strong>{group.name}</strong>
+							<span class="muted">/{group.slug}</span>
+						</td>
 						<td>{group.owner ?? '—'}</td>
 						<td class="num">{group.members}</td>
 						<td class="num">{group.games30d}</td>
 						<td class="num">{group.games}</td>
-						<td>{timeAgo(group.lastGameAt)}</td>
-						<td>{formatDate(group.createdAt)}</td>
+						<td class="date">{timeAgo(group.lastGameAt)}</td>
+						<td class="date">{formatDate(group.createdAt)}</td>
 						<td>
 							<form method="POST" action="?/setPlan" use:enhance class="planForm">
 								<input type="hidden" name="orgId" value={group.id} />
@@ -57,6 +60,29 @@
 	.tableWrap {
 		overflow-x: auto;
 	}
+	table {
+		font-size: 0.9rem;
+	}
+	th,
+	td {
+		padding-inline: 0.4rem;
+	}
+	/* Long names and slugs wrap instead of pushing the plan off the edge. */
+	.group {
+		min-width: 10rem;
+		overflow-wrap: anywhere;
+	}
+	.group > * {
+		display: block;
+	}
+	.group .muted {
+		font-family: var(--fontBody);
+		font-size: 0.8rem;
+		font-weight: 400;
+	}
+	.date {
+		white-space: nowrap;
+	}
 	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
@@ -66,6 +92,14 @@
 		grid-auto-flow: column;
 		gap: 0.4rem;
 		align-items: center;
+	}
+	/* Forms stretch selects to 100%, which squeezes the plan name out of view. */
+	select {
+		width: auto;
+		min-width: 6.5rem;
+		min-height: 36px;
+		padding: 0.35rem 0.5rem;
+		font-size: 0.85rem;
 	}
 	button {
 		min-height: 36px;
