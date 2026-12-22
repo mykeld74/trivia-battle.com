@@ -1,3 +1,4 @@
+import type { Mix } from './question-mix'
 /** Limits for one group, set by its plan. */
 export type GroupLimits = {
 	maxRounds: number
@@ -84,29 +85,14 @@ export const DIFFICULTIES = [
 
 export type RoundDraft = {
 	category: string
-	/** Selected difficulties; all three (or none) means any. */
-	difficulties: string[]
-	/** A pre-built round; its category and questions are already fixed. */
-	presetId?: string
-}
-
-export type PrebuiltOption = {
-	id: string
-	category: string
-	number: number
-	/** This group has already played it within the question reuse window. */
-	played: boolean
+	/** The host's own counts, or null for the standard mix. */
+	mix: Mix | null
 }
 
 export const ALL_DIFFICULTIES: string[] = DIFFICULTIES.map((option) => option.value)
 
 export function newRoundDraft(): RoundDraft {
-	return { category: '', difficulties: [...ALL_DIFFICULTIES] }
-}
-
-/** Stable key for "same filters" comparisons. */
-export function roundKey(round: RoundDraft): string {
-	return `${round.category}|${[...round.difficulties].sort().join(',')}`
+	return { category: '', mix: null }
 }
 
 export type Availability = {
@@ -115,8 +101,11 @@ export type Availability = {
 	available: number
 }
 
-/** Unused questions matching a round's filters ('' means any). */
-export function availableFor(availability: Availability[], round: RoundDraft): number {
+/** Unused questions matching a category ('' means any) and difficulties (none means any). */
+export function availableFor(
+	availability: Availability[],
+	round: { category: string; difficulties: string[] }
+): number {
 	return availability
 		.filter(
 			(row) =>
@@ -135,10 +124,16 @@ export function difficultyLabel(difficulties: string[] | null | undefined): stri
 export function roundSettingLabel(setting: {
 	category: string | null
 	difficulties?: string[] | null
-	prebuilt?: number
+	mix?: Mix
 }): string {
-	if (setting.prebuilt) return `${setting.category} #${setting.prebuilt} · Pre-built`
-	return `${setting.category ?? 'Any category'} · ${difficultyLabel(setting.difficulties)}`
+	const difficulty = setting.mix ? mixLabel(setting.mix) : difficultyLabel(setting.difficulties)
+	return `${setting.category ?? 'Any category'} · ${difficulty}`
+}
+
+export function mixLabel(mix: Mix): string {
+	return DIFFICULTIES.filter((option) => mix[option.value] > 0)
+		.map((option) => `${mix[option.value]} ${option.value}`)
+		.join(', ')
 }
 
 /** Everything the setup form starts from. */
@@ -146,7 +141,6 @@ export type GameSetupDefaults = {
 	rounds: number
 	questionsPerRound: number
 	timerSeconds: number
-	sameForAll: boolean
 	roundDrafts: RoundDraft[]
 	playerIds: string[]
 	/** True when these came from the admin's previous game rather than the house defaults. */
@@ -157,20 +151,18 @@ export const DEFAULT_SETUP: GameSetupDefaults = {
 	rounds: 3,
 	questionsPerRound: 5,
 	timerSeconds: 15,
-	sameForAll: false,
-	roundDrafts: [newRoundDraft(), newRoundDraft(), newRoundDraft()],
+	roundDrafts: [newRoundDraft()],
 	playerIds: [],
 	fromLastGame: false
 }
 
 /** House defaults, trimmed to what this group's limits allow. */
 export function defaultSetupFor(limits: GroupLimits): GameSetupDefaults {
-	const rounds = Math.min(3, limits.maxRounds)
-	const questionsPerRound = Math.min(15, maxQuestionsForRound(limits, rounds))
+	// One round to start with; hosts add more.
 	return {
 		...DEFAULT_SETUP,
-		rounds,
-		questionsPerRound,
-		roundDrafts: Array.from({ length: rounds }, () => newRoundDraft())
+		rounds: 1,
+		questionsPerRound: maxQuestionsForRound(limits, 1),
+		roundDrafts: [newRoundDraft()]
 	}
 }

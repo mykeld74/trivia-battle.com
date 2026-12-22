@@ -12,21 +12,22 @@ import { z } from 'zod'
 import { requireScoreManager } from '$lib/server/org-access'
 import { openGameCount } from '$lib/server/group-limits'
 import { lastSetupFor } from '$lib/server/game-setup'
-import { listPrebuiltRounds, pickPrebuiltQuestions } from '$lib/server/prebuilt-rounds'
-import { PREBUILT_SIZE } from '$lib/prebuilt'
-import { limitsFor, roundSettingLabel, type GroupLimits } from '$lib/game-setup'
+import { ALL_DIFFICULTIES, limitsFor, roundSettingLabel, type GroupLimits } from '$lib/game-setup'
+import { mixTotal } from '$lib/question-mix'
 import type { RoundSetting } from '$lib/partykit-events'
 import type { Actions, PageServerLoad } from './$types'
 
 const NOT_ALLOWED = 'Only group owners and admins can set up games'
 
-// One comma-separated list per round, e.g. "easy,hard"; empty means any.
-const difficultiesField = z
+// "easy,medium,hard" counts per round, e.g. "3,10,2"; empty means the standard mix.
+const mixField = z
 	.string()
-	.transform((value) => [...new Set(value.split(',').filter(Boolean))])
-	.pipe(z.array(z.enum(['easy', 'medium', 'hard'])))
-	// all three is the same as any
-	.transform((list) => (list.length === 3 ? [] : list))
+	.regex(/^(\d{1,2},\d{1,2},\d{1,2})?$/, 'Check the difficulty counts')
+	.transform((value) => {
+		if (!value) return null
+		const [easy, medium, hard] = value.split(',').map(Number)
+		return { easy, medium, hard }
+	})
 
 function gameSchemaFor(limits: GroupLimits) {
 	return z
@@ -39,12 +40,15 @@ function gameSchemaFor(limits: GroupLimits) {
 				.max(limits.maxQuestionsPerRound),
 			timerSeconds: z.coerce.number().int().min(limits.minTimerSeconds).max(limits.maxTimerSeconds),
 			roundCategories: z.array(z.string().transform((value) => value || null)),
-			roundDifficulties: z.array(difficultiesField),
-			roundPresets: z.array(z.string())
+			roundMixes: z.array(mixField)
 		})
 		.refine((game) => game.rounds * game.questionsPerRound <= limits.maxTotalQuestions, {
 			message: `Keep the game to ${limits.maxTotalQuestions} questions or fewer`
 		})
+		.refine(
+			(game) => game.roundMixes.every((mix) => !mix || mixTotal(mix) === game.questionsPerRound),
+			{ message: "Each round's difficulty counts must add up to its number of questions" }
+		)
 }
 
 type MemberRow = {
@@ -61,7 +65,7 @@ function roundLabel(setting: RoundSetting): string {
 export const load: PageServerLoad = async ({ params, request }) => {
 	const { session, org } = await requireScoreManager(request, params.orgSlug, NOT_ALLOWED)
 
-	const [membersResult, categories, availability, prebuilt] = await Promise.all([
+	const [membersResult, categories, availability] = await Promise.all([
 		db.execute(sql`
 			SELECT u.id, u.name, u.email, m.role
 			FROM member m
@@ -70,8 +74,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
 			ORDER BY u.name ASC
 		`),
 		getQuestionCategories(),
-		getQuestionAvailability(org.id),
-		listPrebuiltRounds(org.id)
+		getQuestionAvailability(org.id)
 	])
 
 	const members = membersResult.rows as unknown as MemberRow[]
@@ -89,8 +92,13 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		currentUserId: session.user.id,
 		categories,
 		availability,
-		prebuilt,
-		defaults,
+		// A category renamed or removed since the last game falls back to "any".
+		defaults: {
+			...defaults,
+			roundDrafts: defaults.roundDrafts.map((draft) =>
+				categories.includes(draft.category) ? draft : { ...draft, category: '' }
+			)
+		},
 		limits,
 		openGames: await openGameCount(org.id)
 	}
@@ -113,8 +121,7 @@ export const actions: Actions = {
 			questionsPerRound: formData.get('questionsPerRound'),
 			timerSeconds: formData.get('timerSeconds'),
 			roundCategories: formData.getAll('roundCategory').map(String),
-			roundDifficulties: formData.getAll('roundDifficulty').map(String),
-			roundPresets: formData.getAll('roundPreset').map(String)
+			roundMixes: formData.getAll('roundMix').map(String)
 		})
 		if (!parsed.success) {
 			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Check the game settings' })
@@ -123,46 +130,18 @@ export const actions: Actions = {
 		const { rounds, questionsPerRound, timerSeconds } = parsed.data
 
 		const validCategories = new Set(await getQuestionCategories())
-		const presetIds = parsed.data.roundPresets.slice(0, rounds)
-		const chosen = presetIds.filter(Boolean)
-		if (chosen.length > 0 && questionsPerRound !== PREBUILT_SIZE) {
-			return fail(400, {
-				message: `Pre-built rounds need ${PREBUILT_SIZE} questions per round`
-			})
-		}
-		if (new Set(chosen).size !== chosen.length) {
-			return fail(400, { message: 'Each pre-built round can only be used once in a game' })
-		}
-		const prebuilt = chosen.length > 0 ? await listPrebuiltRounds(org.id) : []
-
-		const roundSettings: RoundSetting[] = []
-		for (let index = 0; index < rounds; index++) {
-			const presetId = presetIds[index]
-			if (!presetId) {
-				roundSettings.push({
-					// null is a real choice ("any"), so only a missing entry falls back.
-					category:
-						parsed.data.roundCategories[index] !== undefined
-							? parsed.data.roundCategories[index]
-							: (parsed.data.roundCategories[0] ?? null),
-					difficulties:
-						parsed.data.roundDifficulties[index] ?? parsed.data.roundDifficulties[0] ?? []
-				})
-				continue
-			}
-			const preset = prebuilt.find((option) => option.id === presetId)
-			if (!preset || preset.played) {
-				return fail(400, {
-					message: `Round ${index + 1}'s pre-built round isn't available. Pick another.`
-				})
-			}
-			roundSettings.push({
-				category: preset.category,
-				difficulties: [],
-				presetId,
-				prebuilt: preset.number
-			})
-		}
+		const roundSettings: RoundSetting[] = Array.from({ length: rounds }, (_, index) => {
+			// null is a real choice ("any"), so only a missing entry falls back.
+			const category =
+				parsed.data.roundCategories[index] !== undefined
+					? parsed.data.roundCategories[index]
+					: (parsed.data.roundCategories[0] ?? null)
+			const mix = parsed.data.roundMixes[index]
+			if (!mix) return { category, difficulties: [] }
+			const on = ALL_DIFFICULTIES.filter((name) => mix[name as keyof typeof mix] > 0)
+			// all three is the same as any
+			return { category, mix, difficulties: on.length === ALL_DIFFICULTIES.length ? [] : on }
+		})
 		const badRound = roundSettings.findIndex(
 			(setting) => setting.category && !validCategories.has(setting.category)
 		)
@@ -170,31 +149,23 @@ export const actions: Actions = {
 			return fail(400, { message: `Round ${badRound + 1} has a category that doesn't exist` })
 		}
 
-		// Pre-built rounds claim their questions first, so random rounds can't take them.
-		const picked: CachedQuestion[][] = []
-		const order = [...roundSettings.keys()].sort(
-			(a, b) => Number(!roundSettings[a].presetId) - Number(!roundSettings[b].presetId)
-		)
-		for (const index of order) {
-			const setting = roundSettings[index]
-			const excludeIds = picked.flat().map((question) => question.id)
-			const roundQuestions = setting.presetId
-				? await pickPrebuiltQuestions(org.id, setting.presetId, excludeIds)
-				: await selectQuestionsForGame({
-						orgId: org.id,
-						count: questionsPerRound,
-						category: setting.category ?? undefined,
-						difficulties: setting.difficulties,
-						excludeIds
-					})
+		// Pick each round's questions in turn so no question repeats within the game.
+		const picked: CachedQuestion[] = []
+		for (const [index, setting] of roundSettings.entries()) {
+			const roundQuestions = await selectQuestionsForGame({
+				orgId: org.id,
+				count: questionsPerRound,
+				category: setting.category ?? undefined,
+				mix: setting.mix,
+				excludeIds: picked.map((question) => question.id)
+			})
 			if (roundQuestions.length < questionsPerRound) {
 				return fail(400, {
-					message: `Round ${index + 1} needs ${questionsPerRound} questions but only ${roundQuestions.length} unused ones match ${roundLabel(setting)}. Pick fewer questions per round or loosen the filters.`
+					message: `Round ${index + 1} needs ${questionsPerRound} questions but only ${roundQuestions.length} unused ones match ${roundLabel(setting)}. Lower a count, shorten the rounds or pick another category.`
 				})
 			}
-			picked[index] = roundQuestions
+			picked.push(...roundQuestions)
 		}
-		const questions = picked.flat()
 
 		// Single category/difficulty columns keep older views working; null when rounds differ.
 		const sharedCategory = roundSettings.every(
@@ -220,7 +191,7 @@ export const actions: Actions = {
 				orgId: org.id,
 				hostUserId: session.user.id,
 				timerSeconds,
-				totalQuestions: questions.length,
+				totalQuestions: picked.length,
 				rounds,
 				questionsPerRound,
 				roundSettings,
@@ -230,7 +201,7 @@ export const actions: Actions = {
 			})
 
 			await tx.insert(questionUsage).values(
-				questions.map((question, index) => ({
+				picked.map((question, index) => ({
 					gameId,
 					questionId: question.id,
 					orgId: org.id,

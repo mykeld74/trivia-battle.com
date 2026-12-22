@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm'
 import { db } from '$lib/db'
+import { pickExact, pickMix, type Mix } from '$lib/question-mix'
 import { games, questionUsage, questionsCache } from '$lib/schema'
 
 /**
@@ -9,7 +10,7 @@ import { games, questionUsage, questionsCache } from '$lib/schema'
 export const QUESTION_REUSE_DAYS = 365
 
 /** Only games that actually started count; questions in a game nobody played stay available. */
-export const PLAYED_STATUSES = ['active', 'finished']
+const PLAYED_STATUSES = ['active', 'finished']
 
 export type CachedQuestion = {
 	id: string
@@ -25,6 +26,7 @@ export async function getQuestionCategories(): Promise<string[]> {
 	const rows = await db
 		.selectDistinct({ category: questionsCache.category })
 		.from(questionsCache)
+		.where(eq(questionsCache.retired, false))
 		.orderBy(questionsCache.category)
 
 	return rows.map((row) => row.category)
@@ -36,6 +38,7 @@ export async function getCategoryCounts(): Promise<CategoryCount[]> {
 	return db
 		.select({ category: questionsCache.category, questions })
 		.from(questionsCache)
+		.where(eq(questionsCache.retired, false))
 		.groupBy(questionsCache.category)
 		.orderBy(sql`count(*) desc`, questionsCache.category)
 }
@@ -50,6 +53,7 @@ export async function getBankStats() {
 			questions: sql<number>`count(*)`.mapWith(Number)
 		})
 		.from(questionsCache)
+		.where(eq(questionsCache.retired, false))
 
 	return { categories: row?.categories ?? 0, questions: row?.questions ?? 0 }
 }
@@ -60,41 +64,43 @@ export async function selectQuestionsForGame({
 	orgId,
 	count,
 	category,
-	difficulties = [],
+	mix,
 	excludeIds = []
 }: {
 	orgId: string
 	count: number
 	category?: string
-	/** Any of these; empty means every difficulty. */
-	difficulties?: string[]
+	/** The host's own counts; without them the standard mix applies. */
+	mix?: Mix
 	/** Questions already picked for earlier rounds of the same game. */
 	excludeIds?: string[]
 }): Promise<CachedQuestion[]> {
 	const usedQuestionIds = [...(await recentlyUsedQuestionIds(orgId)), ...excludeIds]
 
-	const filters = []
-	if (category) {
-		filters.push(eq(questionsCache.category, category))
-	}
-	if (difficulties.length > 0) {
-		filters.push(inArray(questionsCache.difficulty, difficulties))
-	}
-	if (usedQuestionIds.length > 0) {
-		filters.push(notInArray(questionsCache.id, usedQuestionIds))
+	/** Up to `count` unused questions of one difficulty, in random order. */
+	const draw = async (difficulty: string) => {
+		const filters = [eq(questionsCache.difficulty, difficulty), eq(questionsCache.retired, false)]
+		if (category) filters.push(eq(questionsCache.category, category))
+		if (usedQuestionIds.length > 0) {
+			filters.push(notInArray(questionsCache.id, usedQuestionIds))
+		}
+
+		const rows = await db
+			.select()
+			.from(questionsCache)
+			.where(and(...filters))
+			.orderBy(sql`random()`)
+			.limit(count)
+
+		return rows.map(toCachedQuestion)
 	}
 
-	const rows = await db
-		.select()
-		.from(questionsCache)
-		.where(filters.length > 0 ? and(...filters) : undefined)
-		.orderBy(sql`random()`)
-		.limit(count)
-
-	return rows.map(toCachedQuestion)
+	const [easy, medium, hard] = await Promise.all([draw('easy'), draw('medium'), draw('hard')])
+	const pools = { easy, medium, hard }
+	return mix ? pickExact(pools, mix) : pickMix(pools, count)
 }
 
-export function toCachedQuestion(row: typeof questionsCache.$inferSelect): CachedQuestion {
+function toCachedQuestion(row: typeof questionsCache.$inferSelect): CachedQuestion {
 	return {
 		id: row.id,
 		externalId: row.externalId,
@@ -107,7 +113,7 @@ export function toCachedQuestion(row: typeof questionsCache.$inferSelect): Cache
 }
 
 /** Questions this group has been asked within QUESTION_REUSE_DAYS. */
-export async function recentlyUsedQuestionIds(orgId: string): Promise<string[]> {
+async function recentlyUsedQuestionIds(orgId: string): Promise<string[]> {
 	const reuseCutoff = new Date(Date.now() - QUESTION_REUSE_DAYS * 24 * 60 * 60 * 1000)
 
 	const rows = await db
@@ -136,7 +142,7 @@ export async function getQuestionAvailability(orgId: string): Promise<QuestionAv
 	const result = await db.execute(sql`
 		SELECT qc.category, qc.difficulty, COUNT(*)::int AS available
 		FROM questions_cache qc
-		WHERE NOT EXISTS (
+		WHERE NOT qc.retired AND NOT EXISTS (
 			SELECT 1 FROM question_usage qu
 			INNER JOIN games g ON g.id = qu.game_id
 			WHERE qu.question_id = qc.id

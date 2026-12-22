@@ -1,88 +1,119 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
 	import { enhance } from '$app/forms'
-	import NumberStepper from '$lib/components/game-setup/NumberStepper.svelte'
-	import RoundsEditor from '$lib/components/game-setup/RoundsEditor.svelte'
+	import CategoryPicker from '$lib/components/game-setup/CategoryPicker.svelte'
+	import MixPicker from '$lib/components/game-setup/MixPicker.svelte'
+	import RoundCards from '$lib/components/game-setup/RoundCards.svelte'
+	import SetupBar from '$lib/components/game-setup/SetupBar.svelte'
 	import {
-		defaultSetupFor,
+		availableFor,
+		DIFFICULTIES,
 		maxQuestionsForRound,
+		mixLabel,
 		newRoundDraft,
 		type RoundDraft
 	} from '$lib/game-setup'
-	import { PREBUILT_SIZE } from '$lib/prebuilt'
+	import { mixFor, scaleMix } from '$lib/question-mix'
+	import { LENGTH_CHOICES, SURPRISE_ROUNDS, surpriseRounds } from '$lib/round-picks'
 	import { untrack } from 'svelte'
 
 	let { data, form } = $props()
 
 	const REVEAL_SECONDS = 4
 	const BREAK_SECONDS = 30
+	const TIMERS = [10, 15, 20, 30]
 
-	// Start from the settings of this admin's last game in the group, else the house defaults.
 	const limits = $derived(data.limits)
+	// Start from the lineup of this admin's last game in the group, else one open round.
 	const start = untrack(() => data.defaults)
-	let roundCount = $state(start.rounds)
-	let questionsPerRound = $state(start.questionsPerRound)
-	let timerSeconds = $state(start.timerSeconds)
-	let sameForAll = $state(start.sameForAll)
 	let rounds = $state<RoundDraft[]>(start.roundDrafts.map((draft) => ({ ...draft })))
-
-	function resetToDefaults() {
-		const setup = defaultSetupFor(limits)
-		roundCount = setup.rounds
-		questionsPerRound = setup.questionsPerRound
-		timerSeconds = setup.timerSeconds
-		sameForAll = setup.sameForAll
-		rounds = setup.roundDrafts.map(() => newRoundDraft())
-	}
+	// Full rounds by default, or the longest that fits this many of them.
+	let length = $state(
+		untrack(() => {
+			const max = maxQuestionsForRound(data.limits, start.roundDrafts.length)
+			return LENGTH_CHOICES.findLast((choice) => choice <= max) ?? LENGTH_CHOICES[0]
+		})
+	)
+	let timerSeconds = $state(start.timerSeconds)
+	let active = $state(0)
 	let isSubmitting = $state(false)
 
-	// Keep one entry per round; new rounds start as a copy of the last one.
-	$effect(() => {
-		const wanted = roundCount
-		if (rounds.length < wanted) {
-			const last = rounds[rounds.length - 1] ?? newRoundDraft()
-			rounds = [
-				...rounds,
-				...Array.from({ length: wanted - rounds.length }, () => ({
-					category: last.category,
-					difficulties: [...last.difficulties]
-				}))
-			]
-		} else if (rounds.length > wanted) {
-			rounds = rounds.slice(0, wanted)
-		}
-	})
-
-	// A pre-built round is a fixed size, so it sets the length of every round in the game.
-	const hasPrebuilt = $derived(!sameForAll && rounds.some((round) => round.presetId))
-	$effect(() => {
-		if (hasPrebuilt) questionsPerRound = PREBUILT_SIZE
-	})
-	const prebuiltFits = $derived(maxQuestionsForRound(limits, roundCount) >= PREBUILT_SIZE)
-
-	const gamesFull = $derived(data.openGames >= limits.maxActiveGames)
-	const questionsMax = $derived(maxQuestionsForRound(limits, roundCount))
-	const totalQuestions = $derived(roundCount * questionsPerRound)
-	const tooMany = $derived(totalQuestions > limits.maxTotalQuestions)
-	const defaultLabel = $derived(
-		`Reset to ${defaultSetupFor(limits).rounds} rounds of ${defaultSetupFor(limits).questionsPerRound}`
+	const current = $derived(rounds[active] ?? rounds[0])
+	const timers = $derived(
+		[...new Set([...TIMERS, start.timerSeconds])]
+			.filter((value) => value >= limits.minTimerSeconds && value <= limits.maxTimerSeconds)
+			.sort((a, b) => a - b)
 	)
+
+	// Each round's counts at the chosen length; its own if the host set them.
+	const mixes = $derived(
+		rounds.map((round) => (round.mix ? scaleMix(round.mix, length) : mixFor(length)))
+	)
+
+	/** What a round can't get, counting other rounds in the same category. '' when it's fine. */
+	function shortage(index: number): string {
+		const { category, mix } = rounds[index]
+		const same = rounds.flatMap((other, at) => (other.category === category ? [at] : []))
+		if (!mix) {
+			// The standard mix borrows across difficulties, so only the total matters.
+			const left = availableFor(data.availability, { category, difficulties: [] })
+			return left < same.length * length ? `Only ${left} unused questions left` : ''
+		}
+		for (const { value } of DIFFICULTIES) {
+			const left = availableFor(data.availability, { category, difficulties: [value] })
+			const wanted = same.reduce((sum, at) => sum + mixes[at][value], 0)
+			if (mixes[index][value] > 0 && left < wanted) return `Only ${left} unused ${value} left`
+		}
+		return ''
+	}
+
+	const notes = $derived(
+		rounds.map(
+			(round, index) => shortage(index) || (round.mix ? mixLabel(mixes[index]) : 'Mostly medium')
+		)
+	)
+
+	const fits = (count: number) =>
+		count <= limits.maxRounds && count * length <= limits.maxTotalQuestions
+	const gamesFull = $derived(data.openGames >= limits.maxActiveGames)
+	const tooShort = $derived(rounds.some((_, index) => shortage(index) !== ''))
 	const minutes = $derived(
 		Math.max(
 			1,
 			Math.round(
-				(totalQuestions * (timerSeconds + REVEAL_SECONDS) + (roundCount - 1) * BREAK_SECONDS) / 60
+				(rounds.length * length * (timerSeconds + REVEAL_SECONDS) +
+					(rounds.length - 1) * BREAK_SECONDS) /
+					60
 			)
 		)
 	)
+
+	function addRound() {
+		rounds.push(newRoundDraft())
+		active = rounds.length - 1
+	}
+
+	function removeRound(index: number) {
+		rounds.splice(index, 1)
+		active = Math.min(active > index ? active - 1 : active, rounds.length - 1)
+	}
+
+	function surprise() {
+		let count = Math.min(SURPRISE_ROUNDS, limits.maxRounds)
+		while (count > 1 && !fits(count)) count -= 1
+		rounds = surpriseRounds(count, data.categories)
+		active = 0
+	}
+
+	function startOver() {
+		rounds = [newRoundDraft()]
+		active = 0
+	}
 </script>
 
 <svelte:head>
 	<title>Set up a game · {data.org.name} · Trivia Battle</title>
-	<meta
-		name="description"
-		content="Pick the rounds, the timer, and who's playing in {data.org.name}."
-	/>
+	<meta name="description" content="Pick the rounds and timer for a game in {data.org.name}." />
 </svelte:head>
 
 <section class="page">
@@ -96,6 +127,12 @@
 		>
 	</header>
 
+	{#if gamesFull}
+		<p class="status buttonDanger" role="alert">
+			This group already has {limits.maxActiveGames} games open. Finish one before starting another.
+		</p>
+	{/if}
+
 	<form
 		method="POST"
 		class="setup"
@@ -107,109 +144,59 @@
 			}
 		}}
 	>
-		<div class="layoutStack main">
-			<section class="card layoutStack">
-				<div class="formatHead">
-					<h2>Format</h2>
-					{#if data.defaults.fromLastGame}
-						<p class="muted lastNote">
-							Starting from your last game's settings.
-							<button type="button" class="linkButton" onclick={resetToDefaults}>
-								{defaultLabel}
-							</button>
-						</p>
-					{/if}
-				</div>
-				<div class="steppers">
-					<NumberStepper
-						label="Rounds"
-						name="rounds"
-						min={1}
-						max={limits.maxRounds}
-						bind:value={roundCount}
-					/>
-					<NumberStepper
-						label="Questions per round"
-						name="questionsPerRound"
-						min={hasPrebuilt ? PREBUILT_SIZE : limits.minQuestionsPerRound}
-						max={hasPrebuilt ? PREBUILT_SIZE : questionsMax}
-						hint={hasPrebuilt ? `Set by your pre-built round` : undefined}
-						bind:value={questionsPerRound}
-					/>
-					<NumberStepper
-						label="Time per question"
-						name="timerSeconds"
-						min={limits.minTimerSeconds}
-						max={limits.maxTimerSeconds}
-						suffix="sec"
-						bind:value={timerSeconds}
-					/>
-				</div>
-			</section>
-
-			<section class="card layoutStack">
-				<h2>Rounds</h2>
-				<RoundsEditor
-					bind:rounds
-					bind:sameForAll
-					{questionsPerRound}
-					categories={data.categories}
-					availability={data.availability}
-					prebuilt={data.prebuilt}
-					{prebuiltFits}
-				/>
-			</section>
-
-			<section class="card layoutStack">
-				<h2>Players</h2>
-				<p class="muted">
-					Anyone in {data.org.name} can play. Once the game is created, invite everyone who's signed in
-					from the lobby, and they join with one tap.
-				</p>
-			</section>
+		<div class="quick">
+			<button type="button" onclick={surprise}>Surprise me</button>
+			<button type="button" class="quiet" onclick={startOver}>Start over</button>
 		</div>
 
-		<aside class="card summary">
-			<p class="eyebrow">Game summary</p>
-			<dl>
-				<div>
-					<dt>Rounds</dt>
-					<dd>{roundCount}</dd>
-				</div>
-				<div>
-					<dt>Questions</dt>
-					<dd>{totalQuestions}</dd>
-				</div>
-				<div>
-					<dt>About</dt>
-					<dd>{minutes} min</dd>
-				</div>
-			</dl>
-			<p class="muted note">
-				Between rounds everyone sees the standings. The host starts the next round, or it starts on
-				its own after {BREAK_SECONDS} seconds.
-			</p>
-			{#if gamesFull}
-				<p class="status buttonDanger" role="alert">
-					This group already has {limits.maxActiveGames} games open. Finish one before starting another.
-				</p>
-			{/if}
-			{#if tooMany}
-				<p class="status buttonDanger" role="alert">
-					Keep it to {limits.maxTotalQuestions} questions or fewer.
-				</p>
-			{/if}
-			{#if form?.message}
-				<p class="status buttonDanger" role="alert">{form.message}</p>
-			{/if}
-			<button
-				class="buttonPrimary create"
-				type="submit"
-				disabled={isSubmitting || tooMany || gamesFull}
-			>
-				{isSubmitting ? 'Creating…' : 'Create game'}
-			</button>
-		</aside>
+		<RoundCards
+			{rounds}
+			{notes}
+			bind:active
+			canAdd={fits(rounds.length + 1)}
+			onadd={addRound}
+			onremove={removeRound}
+		/>
+
+		<section class="card layoutStack" aria-label={`Round ${active + 1} difficulty`}>
+			<h2>Round {active + 1} difficulty</h2>
+			<MixPicker
+				mix={mixes[active] ?? mixes[0]}
+				custom={current.mix !== null}
+				onchange={(mix) => (current.mix = mix)}
+			/>
+		</section>
+
+		<section class="card layoutStack" aria-label={`Round ${active + 1} category`}>
+			<h2>Round {active + 1} category</h2>
+			<CategoryPicker
+				categories={data.categories}
+				selected={current.category}
+				onpick={(category) => (current.category = category)}
+			/>
+		</section>
+
+		<input type="hidden" name="rounds" value={rounds.length} />
+		{#each rounds as round, index (index)}
+			<input type="hidden" name="roundCategory" value={round.category} />
+			<input
+				type="hidden"
+				name="roundMix"
+				value={round.mix ? `${mixes[index].easy},${mixes[index].medium},${mixes[index].hard}` : ''}
+			/>
+		{/each}
+
+		<SetupBar
+			rounds={rounds.length}
+			bind:length
+			bind:timerSeconds
+			{timers}
+			maxLength={maxQuestionsForRound(limits, rounds.length)}
+			{minutes}
+			busy={isSubmitting}
+			blocked={gamesFull || tooShort || !fits(rounds.length)}
+			message={form?.message}
+		/>
 	</form>
 </section>
 
@@ -220,88 +207,18 @@
 
 	.setup {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 300px;
-		gap: 1.5rem;
-		align-items: start;
-	}
-
-	@media (max-width: 900px) {
-		.setup {
-			grid-template-columns: 1fr;
-		}
-	}
-
-	.steppers {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-		gap: 1.5rem;
-	}
-
-	.summary {
-		position: sticky;
-		top: 1.5rem;
-		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1rem;
 	}
 
-	.summary .eyebrow {
-		color: var(--accentText);
-	}
-
-	dl {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 1rem;
-		margin: 0;
-	}
-
-	dt {
-		font-size: 0.75rem;
-		font-weight: 700;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-
-	dd {
-		margin: 0;
-		font-family: var(--fontDisplay);
-		font-size: 2rem;
-		font-weight: 900;
-	}
-
-	.note {
-		font-size: 0.9rem;
-	}
-
-	.create {
-		width: 100%;
-	}
-
-	.formatHead {
+	.quick {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem 1rem;
+		gap: 0.75rem;
 	}
 
-	.lastNote {
-		font-size: 0.9rem;
-	}
-
-	.linkButton {
-		min-height: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--accentText);
-		font-weight: 700;
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-
-	.linkButton:hover:not(:disabled) {
-		color: var(--text);
+	.quiet {
+		border-color: transparent;
+		color: var(--muted);
 	}
 </style>

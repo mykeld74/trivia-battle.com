@@ -5,25 +5,33 @@ import {
 	defaultSetupFor,
 	GAME_LIMITS,
 	maxQuestionsForRound,
-	roundKey,
 	type GameSetupDefaults,
 	type GroupLimits,
 	type RoundDraft
 } from '$lib/game-setup'
+import { mixFor, scaleMix } from '$lib/question-mix'
 import type { RoundSetting } from '$lib/partykit-events'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function toDraft(setting: Partial<RoundSetting> & { difficulty?: string | null }): RoundDraft {
-	const difficulties = setting.difficulties?.length
+	const category = setting.category ?? ''
+	if (setting.mix) return { category, mix: setting.mix }
+
+	// Older games stored only which difficulties were on.
+	const on = setting.difficulties?.length
 		? setting.difficulties
 		: setting.difficulty
 			? [setting.difficulty]
-			: ALL_DIFFICULTIES
-	return {
-		category: setting.category ?? '',
-		difficulties: difficulties.filter((value) => ALL_DIFFICULTIES.includes(value))
+			: []
+	if (on.length === 0 || on.length === ALL_DIFFICULTIES.length) return { category, mix: null }
+	const standard = mixFor(15)
+	const kept = {
+		easy: on.includes('easy') ? standard.easy : 0,
+		medium: on.includes('medium') ? standard.medium : 0,
+		hard: on.includes('hard') ? standard.hard : 0
 	}
+	return { category, mix: scaleMix(kept, 15) }
 }
 
 /**
@@ -65,9 +73,7 @@ export async function lastSetupFor(
 		difficulty: (last.difficulty as string | null) ?? null
 	})
 	const roundDrafts = Array.from({ length: rounds }, (_, index) =>
-		stored[index]
-			? toDraft(stored[index])
-			: { ...storedFallback, difficulties: [...storedFallback.difficulties] }
+		stored[index] ? toDraft(stored[index]) : { ...storedFallback }
 	)
 
 	const members = new Set(memberIds)
@@ -83,8 +89,6 @@ export async function lastSetupFor(
 			limits.minTimerSeconds,
 			limits.maxTimerSeconds
 		),
-		sameForAll:
-			rounds > 1 && roundDrafts.every((draft) => roundKey(draft) === roundKey(roundDrafts[0])),
 		roundDrafts,
 		playerIds,
 		fromLastGame: true

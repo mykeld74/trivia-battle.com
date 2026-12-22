@@ -21,21 +21,10 @@ export const questionsCache = pgTable('questions_cache', {
 	incorrectAnswers: jsonb('incorrect_answers').$type<string[]>().notNull(),
 	category: text('category').notNull(),
 	difficulty: text('difficulty').notNull(),
+	/** Kept for game history, but never drawn again. */
+	retired: boolean('retired').notNull().default(false),
 	cachedAt: timestamp('cached_at', { withTimezone: false }).defaultNow()
 })
-
-/** A fixed, saved set of 15 questions in one category that hosts can drop into a game. */
-export const prebuiltRounds = pgTable(
-	'prebuilt_rounds',
-	{
-		id: uuid('id').defaultRandom().primaryKey(),
-		category: text('category').notNull(),
-		number: integer('number').notNull(),
-		questionIds: jsonb('question_ids').$type<string[]>().notNull(),
-		createdAt: timestamp('created_at', { withTimezone: false }).defaultNow()
-	},
-	(table) => [unique().on(table.category, table.number)]
-)
 
 export const questionUsage = pgTable('question_usage', {
 	id: uuid('id').defaultRandom().primaryKey(),
