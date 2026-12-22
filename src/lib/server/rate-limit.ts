@@ -22,6 +22,22 @@ export function emailLimitKey(request: Request, url: URL): string | null {
 	return `${url.pathname}:${ip}`
 }
 
+/** Sign-in guesses and group invitations (which send email), per IP address. */
+export function guardedLimit(
+	request: Request,
+	url: URL
+): { binding: 'LOGIN_LIMITER' | 'INVITE_LIMITER'; key: string } | null {
+	if (request.method !== 'POST') return null
+	const binding =
+		url.pathname === '/api/auth/sign-in/email'
+			? 'LOGIN_LIMITER'
+			: url.pathname === '/api/auth/organization/invite-member'
+				? 'INVITE_LIMITER'
+				: null
+	if (!binding) return null
+	return { binding, key: request.headers.get('cf-connecting-ip') ?? 'unknown' }
+}
+
 export function tooManyRequests(message: string): Response {
 	return new Response(JSON.stringify({ code: 'TOO_MANY_REQUESTS', message }), {
 		status: 429,

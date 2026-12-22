@@ -101,10 +101,14 @@ export async function bootstrap(
 	screen = false
 ): Promise<BootstrapResponse | null> {
 	try {
-		const response = await callWithRetry(env, `/api/games/${gameId}/bootstrap`, {
-			method: 'POST',
-			body: JSON.stringify({ token, screen })
-		})
+		const response = await callWithRetry(
+			env,
+			`/api/games/${encodeURIComponent(gameId)}/bootstrap`,
+			{
+				method: 'POST',
+				body: JSON.stringify({ token, screen })
+			}
+		)
 		return (await response.json()) as BootstrapResponse
 	} catch {
 		return null
@@ -112,13 +116,13 @@ export async function bootstrap(
 }
 
 export async function loadQuestions(env: GameEnv, gameId: string): Promise<StoredQuestion[]> {
-	const response = await callWithRetry(env, `/api/games/${gameId}/questions`)
+	const response = await callWithRetry(env, `/api/games/${encodeURIComponent(gameId)}/questions`)
 	const data = (await response.json()) as { questions: StoredQuestion[] }
 	return data.questions
 }
 
 export async function markActive(env: GameEnv, gameId: string): Promise<void> {
-	await callWithRetry(env, `/api/games/${gameId}/activate`, { method: 'POST' })
+	await callWithRetry(env, `/api/games/${encodeURIComponent(gameId)}/activate`, { method: 'POST' })
 }
 
 /** One attempt; the caller schedules retries so they survive restarts. */
@@ -129,7 +133,7 @@ export async function saveResults(
 ): Promise<void> {
 	await callWithRetry(
 		env,
-		`/api/games/${gameId}/finish`,
+		`/api/games/${encodeURIComponent(gameId)}/finish`,
 		{ method: 'POST', body: JSON.stringify({ players }) },
 		2
 	)

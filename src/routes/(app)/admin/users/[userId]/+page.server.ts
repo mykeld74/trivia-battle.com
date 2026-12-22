@@ -5,23 +5,15 @@ import { auth } from '$lib/auth'
 import { db } from '$lib/db'
 import { deleteAvatar } from '$lib/server/avatars'
 import { leaderboardSnapshots, member, organization, user as userTable } from '$lib/schema'
-import { isAdmin } from '$lib/server/admin'
 import { getUserDetail } from '$lib/server/admin-stats'
+import { requireAdmin } from '$lib/server/require-admin'
 import type { Actions, PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, request }) => {
+	await requireAdmin(request.headers)
 	const detail = await getUserDetail(params.userId)
 	if (!detail) throw error(404, 'User not found')
 	return detail
-}
-
-/** Form actions skip layout loads, so each one checks the caller again. */
-async function requireAdmin(headers: Headers) {
-	const session = await auth.api.getSession({ headers })
-	if (!session || !isAdmin(session.user) || !session.user.emailVerified) {
-		throw error(404, 'Not found')
-	}
-	return session
 }
 
 async function run(action: string, task: () => Promise<unknown>) {

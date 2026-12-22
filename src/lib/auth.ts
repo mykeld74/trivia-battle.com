@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth/minimal'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { admin, organization } from 'better-auth/plugins'
+import { getSessionFromCtx } from 'better-auth/api'
 import { passkey } from '@better-auth/passkey'
 import { createAccessControl } from 'better-auth/plugins/access'
 import {
@@ -13,6 +14,12 @@ import { building } from '$app/environment'
 import { env } from '$env/dynamic/private'
 import { db } from './db'
 import { promoteIfListedAdmin } from './server/admin'
+import {
+	checkGroupUpdate,
+	checkNewGroup,
+	dropUnconfirmedAccess,
+	guardRequests
+} from './server/auth-guards'
 import { joinGroupsForDomain } from './server/domain-join'
 import { assertGroupHasAdminRoom, assertGroupHasRoom } from './server/group-limits'
 import { LARGEST_GROUP } from './game-setup'
@@ -68,7 +75,17 @@ export const auth = betterAuth({
 		accountLinking: { enabled: true, trustedProviders: ['google'] }
 	},
 	socialProviders: enabledSocialProviders(),
+	hooks: { before: guardRequests },
 	databaseHooks: {
+		account: {
+			create: {
+				before: async (account, ctx) => {
+					if (account.providerId === 'credential') return
+					const current = ctx ? await getSessionFromCtx(ctx) : null
+					await dropUnconfirmedAccess(account.userId, current?.user.id ?? null)
+				}
+			}
+		},
 		user: {
 			create: {
 				after: async (user) => {
@@ -88,10 +105,14 @@ export const auth = betterAuth({
 		organization({
 			allowUserToCreateOrganization: true,
 			membershipRequests: true,
+			// Otherwise anyone could sign up with an invited address and take the invitation.
+			requireEmailVerificationOnInvitation: true,
 			// This build of better-auth only accepts a number here, and uses it when listing members.
 			// The real per-group cap is enforced in the hooks below.
 			membershipLimit: LARGEST_GROUP,
 			organizationHooks: {
+				beforeCreateOrganization: checkNewGroup,
+				beforeUpdateOrganization: checkGroupUpdate,
 				beforeCreateInvitation: async ({ organization }) => {
 					await assertGroupHasRoom(organization.id)
 				},

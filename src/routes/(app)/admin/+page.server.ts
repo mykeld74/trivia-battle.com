@@ -1,14 +1,14 @@
-import { error, fail } from '@sveltejs/kit'
+import { fail } from '@sveltejs/kit'
 import { eq } from 'drizzle-orm'
-import { auth } from '$lib/auth'
 import { db } from '$lib/db'
 import { isPlanId } from '$lib/game-setup'
 import { organization } from '$lib/schema'
-import { isAdmin } from '$lib/server/admin'
 import { gamesPerDay, getOverview, listGroups, listUsers } from '$lib/server/admin-stats'
+import { requireAdmin } from '$lib/server/require-admin'
 import type { Actions, PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ url }) => {
+export const load: PageServerLoad = async ({ url, request }) => {
+	await requireAdmin(request.headers)
 	const search = url.searchParams.get('q') ?? ''
 	const [overview, users, groups, daily] = await Promise.all([
 		getOverview(),
@@ -21,10 +21,7 @@ export const load: PageServerLoad = async ({ url }) => {
 
 export const actions: Actions = {
 	setPlan: async ({ request }) => {
-		const session = await auth.api.getSession({ headers: request.headers })
-		if (!session || !isAdmin(session.user) || !session.user.emailVerified) {
-			throw error(404, 'Not found')
-		}
+		await requireAdmin(request.headers)
 
 		const form = await request.formData()
 		const orgId = String(form.get('orgId') ?? '')

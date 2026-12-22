@@ -29,7 +29,10 @@
 		// Picture uploads and removals: per signed-in user
 		{ "name": "UPLOAD_LIMITER", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
 		// Sign-up, password reset and confirmation requests: per IP and endpoint
-		{ "name": "EMAIL_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } }
+		{ "name": "EMAIL_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } },
+		// Password sign-in and group invitations: per IP
+		{ "name": "LOGIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+		{ "name": "INVITE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
 	],
 	"observability": { "enabled": true }
 	// Secrets, set once with `pnpm exec wrangler secret put <NAME>`:
