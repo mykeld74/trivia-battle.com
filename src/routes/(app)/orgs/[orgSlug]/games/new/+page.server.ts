@@ -100,6 +100,7 @@ export const load: PageServerLoad = async ({ params, request }) => {
 			)
 		},
 		limits,
+		isOwner: org.role === 'owner',
 		openGames: await openGameCount(org.id)
 	}
 }
@@ -108,6 +109,12 @@ export const actions: Actions = {
 	default: async ({ request, params }) => {
 		const formData = await request.formData()
 		const { session, org } = await requireScoreManager(request, params.orgSlug, NOT_ALLOWED)
+
+		// Off unless the owner turns it on for this game; admins can't.
+		const speedScoring = formData.get('speedScoring') === 'on'
+		if (speedScoring && org.role !== 'owner') {
+			return fail(403, { message: 'Only the group owner can turn on speed scoring' })
+		}
 
 		const limits = limitsFor(org)
 		if ((await openGameCount(org.id)) >= limits.maxActiveGames) {
@@ -197,6 +204,7 @@ export const actions: Actions = {
 				roundSettings,
 				category: sharedCategory,
 				difficulty: sharedDifficulty,
+				speedScoring,
 				partykitRoomId: gameId
 			})
 

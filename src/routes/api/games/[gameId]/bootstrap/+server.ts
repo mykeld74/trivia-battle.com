@@ -71,6 +71,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 				rounds: game.rounds,
 				questionsPerRound: game.questionsPerRound,
 				roundSettings: game.roundSettings ?? [],
+				speedScoring: game.speedScoring,
 				status: game.status
 			}
 		})
@@ -104,6 +105,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			rounds: game.rounds,
 			questionsPerRound: game.questionsPerRound,
 			roundSettings: game.roundSettings ?? [],
+			speedScoring: game.speedScoring,
 			status: game.status
 		}
 	})

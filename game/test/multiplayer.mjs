@@ -3,12 +3,14 @@
  * Multiplayer test for the game server. Runs the real Worker locally (wrangler dev), a stand-in
  * for the website's /api/games/* endpoints, and a crowd of simulated players, then checks:
  *   - a full game plays through every question and the round break, with correct scoring
+ *   - someone who joins mid-round can answer that question and is on the final scoreboard
  *   - a player who drops mid-question reconnects to the same question, timer and answer
  *   - the game server restarting mid-game loses nothing and the game finishes
  *   - saving final scores is retried after failures and lands exactly once
  *
  *   cd game && node test/multiplayer.mjs            (12 players)
  *   PLAYERS=20 node test/multiplayer.mjs
+ *   SPEED=1 node test/multiplayer.mjs      (speed scoring: slower answers earn less)
  */
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -25,6 +27,7 @@ const GAME_ID = `test-${Date.now()}`
 const ROUNDS = 2
 const PER_ROUND = 3
 const TIMER_SECONDS = 4
+const SPEED = process.env.SPEED === '1'
 const FINISH_FAILURES = 2
 const POINTS = { easy: 75, medium: 100, hard: 125 }
 
@@ -80,6 +83,7 @@ const app = createServer(async (req, res) => {
 				rounds: ROUNDS,
 				questionsPerRound: PER_ROUND,
 				roundSettings: [],
+				speedScoring: SPEED,
 				status: 'lobby'
 			}
 		})
@@ -214,7 +218,8 @@ class Player {
 	}
 	maybeAnswer(questionIndex, choices) {
 		if (this.answered.has(questionIndex)) return
-		if (!this.alwaysAnswer && Math.random() < 0.1) return // some players miss questions
+		// Some players miss questions, but not player 5: the reconnect check needs their answer.
+		if (this.n !== 5 && Math.random() < 0.1) return
 		const answer =
 			Math.random() < 0.6 ? `right-${questionIndex}` : choices.find((c) => c.startsWith('wrong'))
 		setTimeout(
@@ -223,7 +228,8 @@ class Player {
 				this.answered.set(questionIndex, answer)
 				this.socket.send(JSON.stringify({ type: 'player:answer', answer }))
 			},
-			100 + Math.random() * 1500
+			// Player 2 answers at once, player 3 late, so speed scoring has something to tell apart.
+			this.n === 2 ? 100 : this.n === 3 ? 3400 : 100 + Math.random() * 1500
 		)
 	}
 	send(event) {
@@ -312,7 +318,6 @@ async function main() {
 	// --- Reconnect mid-question ---
 	await waitFor(() => observer.all('game:question-start').length >= 2, 'second question')
 	const dropper = players[4]
-	dropper.alwaysAnswer = true
 	// Drop only once the server has their answer, so we can check it is remembered.
 	const q1 = observer.last('game:question-start')
 	const q1At = observer.events.indexOf(q1)
@@ -372,6 +377,25 @@ async function main() {
 		40_000
 	)
 	const q3 = observer.last('game:question-start')
+
+	// --- Join mid-round ---
+	const late = new Player(PLAYERS + 1)
+	late.alwaysAnswer = true
+	await waitFor(() => late.last('game:state'), 'the late player to get the game state')
+	const joined = late.last('game:state')
+	check(
+		joined.phase === 'question' && joined.liveQuestion?.question.id === q3.question.id,
+		'a player joining mid-round gets the current question'
+	)
+	check(joined.liveQuestion?.endsAt === q3.endsAt, "they share everyone else's closing time")
+	await waitFor(
+		() => observer.all('game:answer-received').some((e) => e.userId === late.userId),
+		"the server to take the late player's answer"
+	)
+	check(
+		observer.all('game:player-joined').some((e) => e.userId === late.userId),
+		'everyone else is told they joined'
+	)
 	console.log('  … restarting the game server mid-question')
 	await stopWorker()
 	await startWorker()
@@ -416,7 +440,38 @@ async function main() {
 		const sum = [...byQuestion.values()].reduce((a, b) => a + b, 0)
 		if (sum !== row.score) scoresAddUp = false
 	}
+	check(
+		final.some((row) => row.userId === late.userId),
+		'the late player is on the final scoreboard'
+	)
 	check(scoresAddUp, 'every final score equals the points awarded question by question')
+	// What each correct answer earned, against the question's full value.
+	const correct = reveals.flatMap((r) => {
+		const question = questions.find((q) => q.correct_answer === r.correctAnswer)
+		return r.playerResults
+			.filter((p) => p.answeredCorrectly)
+			.map((p) => ({ userId: p.userId, share: p.pointsEarned / POINTS[question.difficulty] }))
+	})
+	const sharesOf = (userId) => correct.filter((c) => c.userId === userId).map((c) => c.share)
+	if (SPEED) {
+		check(
+			correct.every((c) => c.share >= 0.5 && c.share <= 1),
+			'speed scoring: every correct answer earns between half and all the points'
+		)
+		check(
+			sharesOf('u2').every((share) => share === 1),
+			'speed scoring: an immediate answer earns full points'
+		)
+		check(
+			sharesOf('u3').every((share) => share < 0.8),
+			`speed scoring: a late answer earns less (${sharesOf('u3').map((s) => s.toFixed(2))})`
+		)
+	} else {
+		check(
+			correct.every((c) => c.share === 1),
+			'standard scoring: every correct answer earns full points, however late'
+		)
+	}
 	const maxPossible = questions.reduce((total, q) => total + POINTS[q.difficulty], 0)
 	check(
 		final.every((row) => row.score <= maxPossible),
@@ -452,12 +507,12 @@ async function main() {
 	check(
 		screenEvents
 			.filter((e) => e.type === 'game:answer-received')
-			.every((e) => e.totalPlayers <= PLAYERS),
+			.every((e) => e.totalPlayers <= PLAYERS + 1),
 		'the screen never inflated the player count'
 	)
 
 	screen.close()
-	for (const p of players) p.socket.close()
+	for (const p of [...players, late]) p.socket.close()
 	await stopWorker()
 	app.close()
 	await rm(persistDir, { recursive: true, force: true })

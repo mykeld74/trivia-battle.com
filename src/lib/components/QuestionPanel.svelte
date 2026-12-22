@@ -11,6 +11,9 @@
 		roundNumber?: number
 		totalRounds?: number
 		timerIsRunning?: boolean
+		/** Correct answers are worth less the longer they take. */
+		speedScoring?: boolean
+		currentUserId: string
 		questionCategory?: string | null
 		questionDifficulty?: string | null
 		currentQuestion: QuestionPayload | null
@@ -35,6 +38,8 @@
 		roundNumber = 1,
 		totalRounds = 1,
 		timerIsRunning = false,
+		speedScoring = false,
+		currentUserId,
 		questionCategory = null,
 		questionDifficulty = null,
 		currentQuestion,
@@ -106,6 +111,10 @@
 			: Math.max(0, Math.min(100, (timeLeft / questionDurationSeconds) * 100))
 	)
 	const questionPoints = $derived(pointsForDifficulty(questionDifficulty))
+	/** What the server awarded this player, shown with the verdict. */
+	const earnedPoints = $derived(
+		revealResults.find((result) => result.userId === currentUserId)?.pointsEarned ?? null
+	)
 	const choiceLetters = ['A', 'B', 'C', 'D', 'E', 'F']
 </script>
 
@@ -128,8 +137,13 @@
 			{/if}
 			{#if questionPoints !== null}
 				<span class="qPill qPillAccent">
-					{questionDifficulty ? `${questionDifficulty} · ` : ''}{questionPoints} pts
+					{questionDifficulty ? `${questionDifficulty} · ` : ''}{speedScoring
+						? 'up to '
+						: ''}{questionPoints} pts
 				</span>
+			{/if}
+			{#if speedScoring}
+				<span class="qPill">Faster scores more</span>
 			{/if}
 		</div>
 	</div>
@@ -142,8 +156,8 @@
 					? 'revealVerdictWrong'
 					: 'revealVerdictNeutral'}"
 		>
-			{revealVerdictLabel}{revealVerdictType === 'correct' && questionPoints !== null
-				? `! +${questionPoints}`
+			{revealVerdictLabel}{revealVerdictType === 'correct' && earnedPoints !== null
+				? `! +${earnedPoints}`
 				: ''}
 		</p>
 	{:else}

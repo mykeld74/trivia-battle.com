@@ -35,7 +35,8 @@ export const load: PageServerLoad = async ({ params, request, url }) => {
 			id: game.id,
 			rounds: game.rounds ?? 1,
 			questionsPerRound: game.questionsPerRound ?? game.totalQuestions,
-			totalQuestions: game.totalQuestions
+			totalQuestions: game.totalQuestions,
+			speedScoring: game.speedScoring
 		},
 		joinUrl: `${url.origin}/orgs/${org.slug}/games/${game.id}`
 	}

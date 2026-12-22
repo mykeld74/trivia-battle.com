@@ -115,6 +115,7 @@
 		gameBoard({
 			group: data.org.name,
 			date: formatDate(data.game.endedAt ?? new Date()),
+			speedScoring: data.game.speedScoring,
 			userId: data.currentUser.id,
 			rows: leaderboard
 		})
@@ -409,6 +410,10 @@
 						<dt>Per question</dt>
 						<dd>{data.game.timerSeconds} sec</dd>
 					</div>
+					<div>
+						<dt>Scoring</dt>
+						<dd>{data.game.speedScoring ? 'Speed' : 'Standard'}</dd>
+					</div>
 				</dl>
 				<ol class="lineup" aria-label="Rounds">
 					{#each roundSettings.slice(0, totalRounds) as setting, index (index)}
@@ -418,6 +423,12 @@
 						</li>
 					{/each}
 				</ol>
+				{#if data.game.speedScoring}
+					<p class="muted">
+						Speed scoring is on: answer fast. After the first 2 seconds a correct answer is worth
+						less, down to half at the buzzer.
+					</p>
+				{/if}
 			</section>
 
 			<section class="playersPanel" aria-labelledby="players-h">
@@ -511,6 +522,8 @@
 			{roundNumber}
 			{totalRounds}
 			{questionDurationSeconds}
+			speedScoring={data.game.speedScoring}
+			currentUserId={data.currentUser.id}
 			timerIsRunning={phase === 'question' && timeLeft > 0 && timeLeft < questionDurationSeconds}
 			questionCategory={currentQuestion?.category ?? data.game.category}
 			questionDifficulty={currentQuestion?.difficulty ?? data.game.difficulty}
@@ -532,7 +545,9 @@
 						<span></span><span></span><span></span><span></span><span></span>
 					</div>
 					<span class="eyebrow eyebrowAccent"
-						>Final scores · {getCategoryLabel()} · {leaderboardDate}</span
+						>Final scores · {getCategoryLabel()} · {leaderboardDate}{data.game.speedScoring
+							? ' · Speed scoring'
+							: ''}</span
 					>
 				</div>
 				{#if leaderboard.length > 0}

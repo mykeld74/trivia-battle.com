@@ -50,6 +50,8 @@ export const games = pgTable('games', {
 	roundSettings: jsonb('round_settings').$type<RoundSetting[]>(),
 	category: text('category'),
 	difficulty: text('difficulty'),
+	/** The owner's choice at setup: correct answers are worth less the longer they take. */
+	speedScoring: boolean('speed_scoring').notNull().default(false),
 	partykitRoomId: text('partykit_room_id'),
 	startedAt: timestamp('started_at', { withTimezone: false }),
 	endedAt: timestamp('ended_at', { withTimezone: false }),

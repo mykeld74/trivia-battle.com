@@ -52,7 +52,7 @@
 						href={resolve('/(app)/orgs/[orgSlug]/games/[gameId]', {
 							orgSlug: game.orgSlug,
 							gameId: game.gameId
-						})}>{game.status === 'lobby' ? 'Join game' : 'Rejoin game'}</a
+						})}>Join game</a
 					>
 				</article>
 			{/each}

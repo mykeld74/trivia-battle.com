@@ -62,8 +62,10 @@ export function gameBoard(game: {
 	date: string
 	userId: string
 	rows: Scorer[]
+	speedScoring?: boolean
 }): Scoreboard {
-	return board(game.group, `game, ${game.date}`, game.rows, game.userId)
+	const caption = `game, ${game.date}${game.speedScoring ? ' (speed scoring)' : ''}`
+	return board(game.group, caption, game.rows, game.userId)
 }
 
 /** Names the period by its dates, so the post still makes sense when it's read later. */

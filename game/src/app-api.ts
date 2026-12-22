@@ -46,6 +46,7 @@ export type BootstrapResponse = {
 		rounds?: number
 		questionsPerRound?: number
 		roundSettings?: RoundSetting[]
+		speedScoring?: boolean
 		status: string
 	}
 }

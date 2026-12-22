@@ -10,7 +10,8 @@
 		durationSeconds,
 		answeredCount,
 		totalConnected,
-		roundLabel
+		roundLabel,
+		speedScoring = false
 	}: {
 		question: QuestionPayload
 		revealing: boolean
@@ -21,6 +22,7 @@
 		answeredCount: number
 		totalConnected: number
 		roundLabel: string
+		speedScoring?: boolean
 	} = $props()
 
 	const letters = ['A', 'B', 'C', 'D', 'E', 'F']
@@ -38,6 +40,7 @@
 		<span class="round">{roundLabel}</span>
 		{#if question.category}<span class="tag">{question.category}</span>{/if}
 		{#if question.difficulty}<span class="tag">{question.difficulty}</span>{/if}
+		{#if speedScoring}<span class="tag">Speed scoring</span>{/if}
 		<span class="clock" class:low={!revealing && timeLeft <= 3} role="timer">
 			{revealing ? '' : timeLeft}
 		</span>

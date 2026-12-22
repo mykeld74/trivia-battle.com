@@ -5,8 +5,14 @@
 	let {
 		orgName,
 		joinUrl,
-		players
-	}: { orgName: string; joinUrl: string; players: RoomPlayerSummary[] } = $props()
+		players,
+		speedScoring = false
+	}: {
+		orgName: string
+		joinUrl: string
+		players: RoomPlayerSummary[]
+		speedScoring?: boolean
+	} = $props()
 
 	let qrSvg = $state('')
 
@@ -34,6 +40,9 @@
 			</div>
 		{/if}
 		<p class="hint">Scan with your phone, then sign in.</p>
+		{#if speedScoring}
+			<p class="hint">Speed scoring is on: faster answers score more.</p>
+		{/if}
 	</div>
 
 	<div class="roster">

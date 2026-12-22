@@ -5,6 +5,7 @@
 	import MixPicker from '$lib/components/game-setup/MixPicker.svelte'
 	import RoundCards from '$lib/components/game-setup/RoundCards.svelte'
 	import SetupBar from '$lib/components/game-setup/SetupBar.svelte'
+	import SpeedScoringToggle from '$lib/components/game-setup/SpeedScoringToggle.svelte'
 	import {
 		availableFor,
 		DIFFICULTIES,
@@ -175,6 +176,10 @@
 				onpick={(category) => (current.category = category)}
 			/>
 		</section>
+
+		{#if data.isOwner}
+			<SpeedScoringToggle {timerSeconds} />
+		{/if}
 
 		<input type="hidden" name="rounds" value={rounds.length} />
 		{#each rounds as round, index (index)}

@@ -17,6 +17,7 @@ import {
 	pointsForDifficulty,
 	saveRetryDelay,
 	shuffle,
+	speedPoints,
 	STORAGE_KEY,
 	type GameState,
 	type PendingAction
@@ -59,7 +60,11 @@ export class TriviaGame extends Server {
 	// ---------- Lifecycle ----------
 
 	async onStart() {
-		this.game = (await this.ctx.storage.get<GameState>(STORAGE_KEY)) ?? newGameState(this.name)
+		// Spread over a new state so games saved by an earlier version get the newer fields.
+		this.game = {
+			...newGameState(this.name),
+			...(await this.ctx.storage.get<GameState>(STORAGE_KEY))
+		}
 		// After a restart nobody is connected until their browser reconnects; after hibernation
 		// the sockets are still open. Either way, the open connections are the truth.
 		const online = new Set(this.onlineUserIds())
@@ -90,6 +95,7 @@ export class TriviaGame extends Server {
 				result.game.questionsPerRound ?? result.game.totalQuestions
 			)
 			game.roundSettings = result.game.roundSettings ?? []
+			game.speedScoring = result.game.speedScoring ?? false
 			game.hostUserId = result.game.hostUserId
 		}
 
@@ -266,6 +272,7 @@ export class TriviaGame extends Server {
 		game.phase = 'question'
 		game.currentQuestionIndex = index
 		game.answers = {}
+		game.answerTimes = {}
 		game.lastReveal = null
 		game.roundBreak = null
 		game.currentChoices = shuffle([question.correct_answer, ...question.incorrect_answers])
@@ -295,6 +302,9 @@ export class TriviaGame extends Server {
 		if (Date.now() > game.questionEndsAt + ANSWER_GRACE_MS) return
 
 		game.answers[userId] = answer
+		// Timed here, on arrival: nothing the player's browser says about time is used.
+		const openedAt = game.questionEndsAt - game.timerSeconds * 1000
+		game.answerTimes[userId] = Date.now() - openedAt
 		this.broadcast(
 			this.json({
 				type: 'game:answer-received',
@@ -317,15 +327,19 @@ export class TriviaGame extends Server {
 		const points = pointsForDifficulty(current.difficulty)
 		const playerResults: PlayerResult[] = Object.values(game.players).map((player) => {
 			const answeredCorrectly = game.answers[player.userId] === current.correct_answer
+			let pointsEarned = 0
 			if (answeredCorrectly) {
-				player.score += points
+				pointsEarned = game.speedScoring
+					? speedPoints(points, game.answerTimes[player.userId] ?? 0, game.timerSeconds)
+					: points
+				player.score += pointsEarned
 				player.correctAnswers += 1
 			}
 			return {
 				userId: player.userId,
 				displayName: player.displayName,
 				answeredCorrectly,
-				pointsEarned: answeredCorrectly ? points : 0,
+				pointsEarned,
 				score: player.score
 			}
 		})
@@ -423,6 +437,7 @@ export class TriviaGame extends Server {
 	private async kick(userId: string) {
 		delete this.game.players[userId]
 		delete this.game.answers[userId]
+		delete this.game.answerTimes[userId]
 		for (const connection of this.getConnections<ConnState>()) {
 			if (connection.state?.userId === userId) connection.close(4003, 'Removed by the host')
 		}

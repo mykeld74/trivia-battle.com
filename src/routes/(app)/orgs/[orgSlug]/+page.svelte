@@ -3,12 +3,17 @@
 	import ShareScoresButton from '$lib/components/share/ShareScoresButton.svelte'
 	import LeaderboardTable from '$lib/components/LeaderboardTable.svelte'
 	import PeriodTabs from '$lib/components/PeriodTabs.svelte'
+	import { gameAlerts } from '$lib/game-alerts.svelte'
 	import { leaderboardBoard } from '$lib/share-scores'
 	import { formatDate } from '$lib/leaderboard'
 
 	let { data } = $props()
 
 	const orgSlug = $derived(data.org.slug)
+	// Server data first so it shows at once, then the live list that refreshes every few seconds.
+	const openGames = $derived(
+		gameAlerts.loaded ? gameAlerts.games.filter((game) => game.orgSlug === orgSlug) : data.openGames
+	)
 	const hrefFor = (key: string) =>
 		`${resolve('/(app)/orgs/[orgSlug]', { orgSlug })}?period=${encodeURIComponent(key)}`
 	const scoreboard = $derived(
@@ -51,6 +56,26 @@
 		</div>
 	</header>
 
+	{#if openGames.length > 0}
+		<section class="card layoutStack" aria-labelledby="live-h">
+			<h2 id="live-h">Games happening now</h2>
+			{#each openGames as game (game.gameId)}
+				<div class="layoutRow">
+					<span>
+						{game.status === 'lobby' ? 'Waiting to start' : 'In progress'} · hosted by {game.hostName}
+					</span>
+					<a
+						class="buttonPrimary"
+						href={resolve('/(app)/orgs/[orgSlug]/games/[gameId]', {
+							orgSlug,
+							gameId: game.gameId
+						})}>Join game</a
+					>
+				</div>
+			{/each}
+		</section>
+	{/if}
+
 	<section class="card layoutStack">
 		<div class="boardHead">
 			<div>
@@ -61,7 +86,9 @@
 				<h2 class="display boardTitle">{data.period.label}</h2>
 				<p class="muted">
 					{data.period.rangeLabel} · {data.gameCount}
-					{data.gameCount === 1 ? 'game' : 'games'}
+					{data.gameCount === 1 ? 'game' : 'games'}{data.speedGameCount
+						? ` · ${data.speedGameCount} with speed scoring`
+						: ''}
 				</p>
 			</div>
 			{#key data.period.key}
@@ -87,6 +114,7 @@
 					<li class="layoutRow">
 						<span>{formatDate(game.created_at)}</span>
 						<span class="status">{game.category ?? 'Any category'}</span>
+						{#if game.speed_scoring}<span class="status">Speed scoring</span>{/if}
 						<span class="muted">{game.player_count} players · {game.status}</span>
 					</li>
 				{/each}

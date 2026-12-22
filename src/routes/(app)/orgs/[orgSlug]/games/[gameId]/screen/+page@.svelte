@@ -244,7 +244,12 @@
 		{#if connectionLost}<p class="notice" role="status">Reconnecting…</p>{/if}
 
 		{#if phase === 'lobby'}
-			<ScreenLobby orgName={data.org.name} joinUrl={data.joinUrl} {players} />
+			<ScreenLobby
+				orgName={data.org.name}
+				joinUrl={data.joinUrl}
+				{players}
+				speedScoring={data.game.speedScoring}
+			/>
 		{:else if phase === 'countdown'}
 			<Countdown secondsLeft={timeLeft} />
 		{:else if (phase === 'question' || phase === 'reveal') && question}
@@ -258,6 +263,7 @@
 				{answeredCount}
 				{totalConnected}
 				{roundLabel}
+				speedScoring={data.game.speedScoring}
 			/>
 		{:else if phase === 'break' && roundBreak}
 			<ScreenStandings

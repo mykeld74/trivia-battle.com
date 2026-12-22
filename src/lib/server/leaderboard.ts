@@ -175,3 +175,13 @@ export async function countGames(orgId: string, period: Period): Promise<number>
 	`)
 	return Number(result.rows[0]?.count) || 0
 }
+
+/** How many of the period's games used speed scoring, so the totals can be read fairly. */
+export async function countSpeedGames(orgId: string, period: Period): Promise<number> {
+	const result = await db.execute(sql`
+		SELECT COUNT(*)::int AS count FROM games g
+		WHERE g.org_id = ${orgId} AND g.status = 'finished' AND g.speed_scoring
+			${rangeFilter(period.from, period.to)}
+	`)
+	return Number(result.rows[0]?.count) || 0
+}
