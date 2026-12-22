@@ -11,6 +11,8 @@
 	}
 	let { open, title, onclose, children, width = '32rem' }: Props = $props()
 
+	const titleId = $props.id()
+
 	let dialog = $state<HTMLDialogElement | null>(null)
 	let closing = $state(false)
 
@@ -45,7 +47,7 @@
 <dialog
 	bind:this={dialog}
 	class:closing
-	aria-labelledby="modal-title"
+	aria-labelledby={titleId}
 	style:--modalWidth={width}
 	oncancel={handleCancel}
 	onclose={() => open && onclose()}
@@ -54,7 +56,7 @@
 >
 	<div class="panel layoutStack">
 		<div class="head">
-			<h2 id="modal-title">{title}</h2>
+			<h2 id={titleId}>{title}</h2>
 			<button class="buttonGhost" type="button" aria-label="Close" onclick={onclose}>✕</button>
 		</div>
 		{@render children()}

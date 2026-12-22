@@ -61,7 +61,7 @@ export const privacy: LegalDocument = {
 		{
 			heading: 'Who can see your information',
 			blocks: [
-				'Members of a group you belong to can see your display name, your scores and the games you played in that group. If you have not set a display name, your email address may be shown instead. Group owners and admins can also see the email addresses of their members.',
+				'Members of a group you belong to can see your display name, your scores and the games you played in that group. If you have not set a display name, your email address may be shown instead. Group owners and admins can also see the email addresses of their members. Scores can also be seen outside the group if a member publishes them (see “Public scoreboard links” below).',
 				'We use a few service providers to run the Service. They handle data only on our behalf:',
 				{
 					list: [
@@ -74,10 +74,25 @@ export const privacy: LegalDocument = {
 			]
 		},
 		{
+			heading: 'Public scoreboard links',
+			blocks: [
+				'Any member of a group can publish a scoreboard from it as a picture with a public link. Nothing is published unless a member chooses to do so.',
+				{
+					list: [
+						'The picture can show the group’s name, the date or period, and the display names, ranks and points of the players at the top of the board and of the member who shared it. Email addresses are left out.',
+						'Anyone who has the link can see it, without signing in. We ask search engines not to list these pages, but people can pass the link on.',
+						'The member who published it, and the group’s owners and admins, can remove it from the link’s page. Each group keeps only its 20 most recent links; older ones are deleted automatically.',
+						'Apps and websites where a link was posted, and people who saw it, may keep their own copies of the picture, which we can’t remove.'
+					]
+				},
+				`If a public scoreboard shows your name and you want it taken down, email ${contactEmail} with the link.`
+			]
+		},
+		{
 			heading: 'How long we keep it',
 			blocks: [
 				'We keep your account information while your account is open. Game results stay in your groups’ history so that past leaderboards and seasons stay accurate. Sign-in records are kept only while needed to keep you signed in and protect your account.',
-				'If you delete your account, we delete or anonymize your personal information within 30 days. Your past scores may remain in group history without your name attached. Copies in database backups are removed as those backups expire.'
+				'If you delete your account, we delete or anonymize your personal information within 30 days. Your past scores may remain in group history without your name attached. A public scoreboard picture that already shows your name stays until it is removed; send us the link and we will remove it. Copies in database backups are removed as those backups expire.'
 			]
 		},
 		{

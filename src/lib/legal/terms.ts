@@ -31,7 +31,8 @@ export const terms: LegalDocument = {
 			heading: 'Groups, owners and admins',
 			blocks: [
 				'Games are played in groups. The person who creates a group is its owner and can make other members admins. Owners and admins can invite and approve members, set up and host games, reset leaderboards, start and manage seasons, and remove members. Only the owner can add or remove admins.',
-				"Other members of your group can see your display name, the games you play in that group and your scores. If you haven't set a display name, your email address may be shown instead. Owners and admins can also see members' email addresses."
+				"Other members of your group can see your display name, the games you play in that group and your scores. If you haven't set a display name, your email address may be shown instead. Owners and admins can also see members' email addresses.",
+				"Any member can publish a group's scoreboard as a picture with a public link that anyone can see, including the display names and scores of other players. By joining a group you accept that your display name and scores may appear in one. Only publish or post a scoreboard if your group would be comfortable with it, and remove it if a player in it asks you to. The [Privacy Policy](/privacy) explains how to remove a link."
 			]
 		},
 		{

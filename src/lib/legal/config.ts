@@ -8,7 +8,7 @@ export const LEGAL = {
 	operator: 'Big Bearded Dev',
 	contactEmail: 'support@trivia-battle.com',
 	governingState: 'Colorado',
-	effectiveDate: 'December 10, 2026'
+	effectiveDate: 'December 22, 2026'
 } as const
 
 /** A paragraph (inline links as [text](https://…)) or a bulleted list. */

@@ -20,6 +20,11 @@ export type PeriodSummary = {
 	isCurrent?: boolean
 }
 
+/** Ranks for scores already sorted high to low; ties share one (1, 2, 2, 4). */
+export function sharedRanks(scores: number[]): number[] {
+	return scores.map((score) => scores.indexOf(score) + 1)
+}
+
 export function accuracyLabel(row: LeaderboardRow): string {
 	if (!row.questionsTracked || row.correctAnswers === null) return '—'
 	return `${Math.round((row.correctAnswers / row.questionsTracked) * 100)}%`

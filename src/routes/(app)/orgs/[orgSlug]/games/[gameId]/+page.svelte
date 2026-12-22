@@ -6,6 +6,9 @@
 	import { PUBLIC_PARTYKIT_HOST } from '$env/static/public'
 	import { authClient } from '$lib/auth-client'
 	import { keepScreenAwake } from '$lib/keep-awake.svelte'
+	import ShareScoresButton from '$lib/components/share/ShareScoresButton.svelte'
+	import { gameBoard } from '$lib/share-scores'
+	import { formatDate } from '$lib/leaderboard'
 	import QuestionPanel from '$lib/components/QuestionPanel.svelte'
 	import InvitePlayersModal from '$lib/components/game/InvitePlayersModal.svelte'
 	import Countdown from '$lib/components/game/Countdown.svelte'
@@ -106,6 +109,15 @@
 		new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
 			new Date()
 		)
+	)
+
+	const scoreboard = $derived(
+		gameBoard({
+			group: data.org.name,
+			date: formatDate(data.game.endedAt ?? new Date()),
+			userId: data.currentUser.id,
+			rows: leaderboard
+		})
 	)
 
 	const podium = $derived(
@@ -573,6 +585,7 @@
 					</table>
 				</div>
 				<div class="resultsActions">
+					<ShareScoresButton {scoreboard} orgSlug={data.org.slug} />
 					{#if data.canManage}
 						<a
 							class="buttonPrimary"
