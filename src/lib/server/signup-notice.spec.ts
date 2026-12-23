@@ -13,9 +13,9 @@ describe('notifyNewSignUp', () => {
 
 	it('sends the new account’s details with a link to it', async () => {
 		await notifyNewSignUp(user, 'https://example.com')
-		const [{ text }] = vi.mocked(sendAdminEmail).mock.calls[0]
-		expect(text).toContain('sam@example.com')
-		expect(text).toContain('https://example.com/admin/users/u1')
+		const [{ details, action }] = vi.mocked(sendAdminEmail).mock.calls[0]
+		expect(details).toContainEqual(['Email', 'sam@example.com'])
+		expect(action?.url).toBe('https://example.com/admin/users/u1')
 	})
 
 	it('never fails the sign-up when the email can’t be sent', async () => {

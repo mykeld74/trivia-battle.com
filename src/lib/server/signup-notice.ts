@@ -10,13 +10,13 @@ export async function notifyNewSignUp(user: NewUser, siteOrigin: string): Promis
 	try {
 		await sendAdminEmail({
 			subject: '[Trivia Battle] New sign-up',
-			text: [
-				`Name: ${user.name || '(none)'}`,
-				`Email: ${user.email}`,
-				`Email confirmed: ${user.emailVerified ? 'yes' : 'not yet'}`,
-				'',
-				`${siteOrigin}/admin/users/${user.id}`
-			].join('\n')
+			heading: 'New sign-up',
+			details: [
+				['Name', user.name || '(none)'],
+				['Email', user.email],
+				['Email confirmed', user.emailVerified ? 'yes' : 'not yet']
+			],
+			action: { label: 'View account', url: `${siteOrigin}/admin/users/${user.id}` }
 		})
 	} catch (cause) {
 		console.error('Sending the new sign-up notice failed:', cause)

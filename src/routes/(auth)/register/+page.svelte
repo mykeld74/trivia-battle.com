@@ -3,6 +3,7 @@
 	import { page } from '$app/state'
 	import { safeNext } from '$lib/next-url'
 	import { resolve } from '$app/paths'
+	import Modal from '$lib/components/Modal.svelte'
 	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
 	import { signUp } from '$lib/auth-client'
 	import AuthShell from '$lib/components/auth/AuthShell.svelte'
@@ -16,6 +17,7 @@
 	let password = $state('')
 	let errorMessage = $state('')
 	let isSubmitting = $state(false)
+	let confirmNotice = $state(false)
 
 	async function submitRegister() {
 		errorMessage = ''
@@ -26,13 +28,19 @@
 			password,
 			callbackURL: next
 		})
-		isSubmitting = false
 
 		if (result.error) {
+			isSubmitting = false
 			errorMessage = result.error.message ?? 'Registration failed'
 			return
 		}
-		// Sign-up signs the user in but, unlike sign-in, does not redirect on its own.
+		// The button stays disabled: the account exists now, so the form can't be sent again.
+		confirmNotice = true
+	}
+
+	// Sign-up signs the user in but, unlike sign-in, does not redirect on its own.
+	async function leaveForm() {
+		confirmNotice = false
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		await goto(next)
 	}
@@ -86,7 +94,13 @@
 		{/if}
 		<LegalLinks mode="agreement" />
 		<button class="buttonPrimary" type="submit" disabled={isSubmitting}>
-			{isSubmitting ? 'Creating account…' : 'Create account'}
+			{confirmNotice ? 'Account created' : isSubmitting ? 'Creating account…' : 'Create account'}
 		</button>
 	</form>
 </AuthShell>
+
+<Modal open={confirmNotice} title="Check your email" onclose={leaveForm}>
+	<p>We’ll ask you to verify your email. Open the link we sent to <strong>{email}</strong>.</p>
+	<p>If you don’t get it, check your spam folder.</p>
+	<button class="buttonPrimary" type="button" onclick={leaveForm}>Got it</button>
+</Modal>

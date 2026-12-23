@@ -57,18 +57,19 @@ export const actions: Actions = {
 		}
 
 		const { topic, name, email, question, message } = parsed.data
-		const text = [
-			`From: ${name} <${email}>`,
-			`Account: ${session ? session.user.id : 'not signed in'}`,
-			`Browser: ${request.headers.get('user-agent') ?? 'unknown'}`,
-			...(topic === 'answer' && question ? [`Question: ${question}`] : []),
-			'',
-			message
-		].join('\n')
 		try {
 			await sendAdminEmail({
 				subject: `[Contact] ${CONTACT_TOPICS[topic]}`,
-				text,
+				heading: CONTACT_TOPICS[topic],
+				details: [
+					['From', `${name} <${email}>`],
+					['Account', session ? session.user.id : 'not signed in'],
+					['Browser', request.headers.get('user-agent') ?? 'unknown'],
+					...(topic === 'answer' && question
+						? [['Question', question] satisfies [string, string]]
+						: [])
+				],
+				message,
 				replyTo: email
 			})
 		} catch (cause) {
