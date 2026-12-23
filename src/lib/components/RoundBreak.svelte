@@ -7,10 +7,11 @@
 		roundBreak: RoundBreak
 		currentUserId: string
 		isHost: boolean
+		paused: boolean
 		onNextRound: () => void
 	}
 
-	let { roundBreak, currentUserId, isHost, onNextRound }: Props = $props()
+	let { roundBreak, currentUserId, isHost, paused, onNextRound }: Props = $props()
 
 	let now = $state(Date.now())
 	const secondsLeft = $derived(Math.max(0, Math.ceil((roundBreak.autoStartAt - now) / 1000)))
@@ -31,12 +32,14 @@
 		</h1>
 		<p class="next">{roundSettingLabel(roundBreak.nextRound)}</p>
 		<div class="actions">
-			{#if isHost}
+			{#if isHost && !paused}
 				<button class="buttonPrimary" onclick={onNextRound}>
 					Start round {roundBreak.nextRound.roundNumber}
 				</button>
 			{/if}
-			<span class="muted">Starts automatically in {secondsLeft}s</span>
+			{#if !paused}
+				<span class="muted">Starts automatically in {secondsLeft}s</span>
+			{/if}
 		</div>
 	</section>
 

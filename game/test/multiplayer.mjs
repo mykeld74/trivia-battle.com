@@ -7,6 +7,7 @@
  *   - a player who drops mid-question reconnects to the same question, timer and answer
  *   - the game server restarting mid-game loses nothing and the game finishes
  *   - saving final scores is retried after failures and lands exactly once
+ *   - only the host can pause, resume, stop and restart; pausing freezes the clock
  *
  *   cd game && node test/multiplayer.mjs            (12 players)
  *   PLAYERS=20 node test/multiplayer.mjs
@@ -50,6 +51,7 @@ const questions = Array.from({ length: ROUNDS * PER_ROUND }, (_, index) => ({
 }))
 const finishCalls = []
 let activateCalls = 0
+let resetCalls = 0
 
 const app = createServer(async (req, res) => {
 	const body = await new Promise((resolve) => {
@@ -62,7 +64,7 @@ const app = createServer(async (req, res) => {
 		res.end(JSON.stringify(payload))
 	}
 	if (req.headers['x-partykit-secret'] !== SECRET) return send(403, { error: 'Forbidden' })
-	const path = req.url.replace(`/api/games/${GAME_ID}`, '')
+	const path = req.url.replace(/^\/api\/games\/[^/]+/, '')
 	if (path === '/bootstrap') {
 		const match = /^tok-(\d+)$/.exec(body?.token ?? '')
 		if (!match) return send(401, { error: 'Unauthorized' })
@@ -89,6 +91,10 @@ const app = createServer(async (req, res) => {
 		})
 	}
 	if (path === '/questions') return send(200, { questions })
+	if (path === '/reset') {
+		resetCalls += 1
+		return send(200, { ok: true })
+	}
 	if (path === '/activate') {
 		activateCalls += 1
 		return send(200, { ok: true })
@@ -183,8 +189,9 @@ async function stopWorker() {
 // ---------- Simulated players ----------
 
 class Player {
-	constructor(n) {
+	constructor(n, room = GAME_ID) {
 		this.n = n
+		this.room = room
 		this.userId = `u${n}`
 		this.events = []
 		this.answered = new Map() // questionIndex -> answer
@@ -194,7 +201,7 @@ class Player {
 	connect() {
 		this.socket = new PartySocket({
 			host: `127.0.0.1:${GAME_PORT}`,
-			room: GAME_ID,
+			room: this.room,
 			query: { token: `tok-${this.n}` },
 			maxRetries: 100,
 			minReconnectionDelay: 200,
@@ -250,6 +257,110 @@ async function waitFor(predicate, label, timeoutMs = 30_000) {
 		await sleep(50)
 	}
 	throw new Error(`Timed out waiting for: ${label}`)
+}
+
+// ---------- Host controls (in a game of their own) ----------
+
+async function hostControls(finishedHost) {
+	finishedHost.send({ type: 'host:restart' })
+	await sleep(500)
+	check(resetCalls === 0, 'a finished game cannot be restarted')
+
+	const room = `${GAME_ID}-controls`
+	const host = new Player(1, room)
+	const observer = new Player(2, room)
+	await waitFor(() => host.last('game:state') && observer.last('game:state'), 'the second lobby')
+	const seen = (player, type) => player.all(type).length
+	/** Waits for a state sent from now on: call it straight after sending the command. */
+	const stateWhere = (predicate, label) => {
+		const before = seen(observer, 'game:state')
+		return waitFor(
+			() => seen(observer, 'game:state') > before && predicate(observer.last('game:state')),
+			label
+		)
+	}
+	const nextQuestion = async () => {
+		const before = seen(observer, 'game:question-start')
+		await waitFor(() => seen(observer, 'game:question-start') > before, 'a new question')
+		return observer.last('game:question-start')
+	}
+	// Nobody answers from here on, so the timing is all the host's.
+	const everyone = [host, observer]
+	for (const player of everyone) player.maybeAnswer = () => {}
+
+	host.send({ type: 'host:start' })
+	await nextQuestion()
+	observer.send({ type: 'host:restart' })
+	await sleep(300)
+	check(resetCalls === 0, 'only the host can restart')
+	host.send({ type: 'host:restart' })
+	await stateWhere((s) => s.phase === 'lobby', 'the restart')
+	check(resetCalls === 1, 'restart clears the saved game on the website')
+	check(
+		observer.last('game:state').players.every((p) => p.score === 0),
+		'restart returns everyone to the lobby with zero points'
+	)
+
+	host.send({ type: 'host:start' })
+	const question = await nextQuestion()
+	observer.send({ type: 'host:pause' })
+	await sleep(300)
+	check(!observer.last('game:state').paused, 'only the host can pause')
+	const reveals = seen(observer, 'game:reveal')
+	host.send({ type: 'host:pause' })
+	await stateWhere((s) => s.paused, 'the pause')
+	const frozen = observer.last('game:state')
+	const left = frozen.liveQuestion.endsAt - frozen.serverNow
+	await sleep(TIMER_SECONDS * 1000 + 800)
+	check(seen(observer, 'game:reveal') === reveals, 'the clock does not run while paused')
+	host.send({ type: 'player:answer', answer: 'right-0' })
+	await sleep(300)
+	host.send({ type: 'host:resume' })
+	await stateWhere((s) => !s.paused, 'the resume')
+	const resumed = observer.last('game:state')
+	check(resumed.liveQuestion.question.id === question.question.id, 'resume keeps the question')
+	check(resumed.liveQuestion.answeredCount === 0, 'answers sent while paused are ignored')
+	check(
+		Math.abs(resumed.liveQuestion.endsAt - resumed.serverNow - left) < 300,
+		'resume gives back the time that was left'
+	)
+	await waitFor(() => seen(observer, 'game:reveal') > reveals, 'the reveal after resuming')
+
+	await nextQuestion()
+	const finishedBefore = seen(observer, 'game:finished')
+	const savesBefore = finishCalls.length
+	observer.send({ type: 'host:stop' })
+	await sleep(300)
+	check(seen(observer, 'game:finished') === finishedBefore, 'only the host can stop')
+	host.send({ type: 'host:stop' })
+	await waitFor(() => seen(observer, 'game:finished') > finishedBefore, 'the game to stop')
+	await waitFor(() => finishCalls.length > savesBefore, 'the stopped game to be saved')
+	check(finishCalls.length === savesBefore + 1, 'stopping saves the scores so far once')
+
+	const resets = resetCalls
+	host.send({ type: 'host:restart' })
+	await sleep(500)
+	check(resetCalls === resets, 'a stopped game cannot be restarted')
+	host.socket.close()
+	observer.socket.close()
+
+	// A fresh game, stopped before anything is scored.
+	const early = new Player(1, `${GAME_ID}-early`)
+	early.maybeAnswer = () => {}
+	await waitFor(() => early.last('game:state'), 'the third lobby')
+	early.send({ type: 'host:start' })
+	await waitFor(() => early.last('game:question-start'), 'its first question')
+	const states = seen(early, 'game:state')
+	early.send({ type: 'host:stop' })
+	await waitFor(
+		() => seen(early, 'game:state') > states && early.last('game:state').phase === 'lobby',
+		'the early stop'
+	)
+	check(
+		resetCalls === resets + 1 && finishCalls.length === savesBefore + 1,
+		'stopping before anything is scored goes back to the lobby and records nothing'
+	)
+	early.socket.close()
 }
 
 // ---------- The test ----------
@@ -510,6 +621,8 @@ async function main() {
 			.every((e) => e.totalPlayers <= PLAYERS + 1),
 		'the screen never inflated the player count'
 	)
+
+	await hostControls(host)
 
 	screen.close()
 	for (const p of [...players, late]) p.socket.close()

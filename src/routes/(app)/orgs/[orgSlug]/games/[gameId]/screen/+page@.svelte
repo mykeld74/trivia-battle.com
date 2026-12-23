@@ -5,6 +5,7 @@
 	import { authClient } from '$lib/auth-client'
 	import { keepScreenAwake } from '$lib/keep-awake.svelte'
 	import Countdown from '$lib/components/game/Countdown.svelte'
+	import PausedNotice from '$lib/components/game/PausedNotice.svelte'
 	import ScreenLobby from '$lib/components/screen/ScreenLobby.svelte'
 	import ScreenQuestion from '$lib/components/screen/ScreenQuestion.svelte'
 	import ScreenStandings from '$lib/components/screen/ScreenStandings.svelte'
@@ -41,6 +42,7 @@
 	let connectionError = $state('')
 	let connectionLost = $state(false)
 	let soundOn = $state(false)
+	let paused = $state(false)
 	/** Server clock minus this browser's clock, so the TV counts down with the phones. */
 	let clockOffset = 0
 
@@ -63,6 +65,7 @@
 	keepScreenAwake(() => phase !== 'finished')
 
 	function tick() {
+		if (paused) return
 		if (phase === 'countdown') timeLeft = secondsUntil(countdownEndsAt)
 		else if (phase === 'question') timeLeft = secondsUntil(questionEndsAt)
 		else if (phase === 'break') timeLeft = secondsUntil(breakEndsAt)
@@ -103,6 +106,7 @@
 			case 'game:state': {
 				clockOffset = payload.serverNow - Date.now()
 				phase = payload.phase
+				paused = false // so the clock below is worked out once before freezing
 				players = payload.players
 				totalRounds = payload.rounds.totalRounds
 				questionsPerRound = payload.rounds.questionsPerRound
@@ -124,6 +128,7 @@
 				revealResults = payload.reveal?.playerResults ?? []
 				if (payload.leaderboard) leaderboard = payload.leaderboard
 				tick()
+				paused = payload.paused
 				return
 			}
 			case 'game:countdown':
@@ -164,6 +169,7 @@
 			}
 			case 'game:finished':
 				phase = 'finished'
+				paused = false
 				leaderboard = payload.leaderboard
 				return
 			case 'game:player-joined':
@@ -243,6 +249,10 @@
 	{:else}
 		{#if connectionLost}<p class="notice" role="status">Reconnecting…</p>{/if}
 
+		{#if paused && phase !== 'question'}
+			<PausedNotice compact />
+		{/if}
+
 		{#if phase === 'lobby'}
 			<ScreenLobby
 				orgName={data.org.name}
@@ -252,6 +262,8 @@
 			/>
 		{:else if phase === 'countdown'}
 			<Countdown secondsLeft={timeLeft} />
+		{:else if phase === 'question' && paused}
+			<PausedNotice />
 		{:else if (phase === 'question' || phase === 'reveal') && question}
 			<ScreenQuestion
 				{question}
@@ -268,7 +280,7 @@
 		{:else if phase === 'break' && roundBreak}
 			<ScreenStandings
 				title="Round {roundBreak.roundNumber} complete"
-				subtitle="Next round starts in {timeLeft}s"
+				subtitle={paused ? undefined : `Next round starts in ${timeLeft}s`}
 				rows={breakRows}
 			/>
 		{:else if phase === 'finished'}

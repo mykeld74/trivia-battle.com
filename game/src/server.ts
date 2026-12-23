@@ -11,7 +11,15 @@ import type {
 	PlayerResult,
 	ServerEvent
 } from '../../src/lib/partykit-events'
-import { bootstrap, loadQuestions, markActive, Refused, saveResults, type GameEnv } from './app-api'
+import {
+	bootstrap,
+	loadQuestions,
+	markActive,
+	Refused,
+	resetGame,
+	saveResults,
+	type GameEnv
+} from './app-api'
 import {
 	newGameState,
 	pointsForDifficulty,
@@ -40,6 +48,9 @@ export class TriviaGame extends Server {
 	}
 
 	game!: GameState
+
+	/** True while a restart is waiting on the website, so the host can't change the game under it. */
+	private restarting = false
 
 	private get countdownMs() {
 		return Number(this.settings.COUNTDOWN_MS ?? 10_000)
@@ -155,7 +166,7 @@ export class TriviaGame extends Server {
 			const nextHost = others.find((other) => other.canManage) ?? others[0]
 			if (nextHost) this.setHost(nextHost.userId)
 		}
-		if (this.game.phase === 'question' && this.everyoneAnswered()) await this.reveal()
+		if (this.everyoneAnswered()) await this.reveal()
 		else await this.save()
 	}
 
@@ -169,7 +180,7 @@ export class TriviaGame extends Server {
 		}
 		const senderId = connection.state?.userId
 		const sender = senderId ? this.game.players[senderId] : undefined
-		if (!sender) return
+		if (!sender || this.restarting) return
 		const isHost = sender.userId === this.game.hostUserId
 
 		switch (payload.type) {
@@ -179,7 +190,19 @@ export class TriviaGame extends Server {
 				if (isHost) await this.startGame(connection)
 				return
 			case 'host:next-round':
-				if (isHost && this.game.phase === 'break') await this.nextRound()
+				if (isHost && this.game.phase === 'break' && !this.game.paused) await this.nextRound()
+				return
+			case 'host:pause':
+				if (isHost && (await this.pause())) this.broadcastState()
+				return
+			case 'host:resume':
+				if (isHost) await this.resume()
+				return
+			case 'host:stop':
+				if (isHost) await this.stop(connection)
+				return
+			case 'host:restart':
+				if (isHost) await this.restart(connection)
 				return
 			case 'host:claim':
 				// Owners and admins can step in only when the host isn't connected.
@@ -259,6 +282,88 @@ export class TriviaGame extends Server {
 		await this.schedule('first-question', game.countdownEndsAt)
 	}
 
+	// ---------- Host controls ----------
+
+	/** Stops the clock, remembering what was due and how long it had left. */
+	private async pause() {
+		const { game } = this
+		if (game.paused || !game.pending || game.phase === 'finished') return false
+		game.paused = {
+			action: game.pending.action,
+			remainingMs: Math.max(0, game.pending.at - Date.now())
+		}
+		game.pending = null
+		await this.ctx.storage.deleteAlarm()
+		await this.save()
+		return true
+	}
+
+	private async resume() {
+		const { game } = this
+		if (!game.paused) return
+		const { action, remainingMs } = game.paused
+		const at = Date.now() + remainingMs
+		// Move the deadlines too: speed scoring measures from them, so paused time doesn't count.
+		if (game.phase === 'countdown') game.countdownEndsAt = at
+		if (game.phase === 'question') game.questionEndsAt = at
+		if (game.phase === 'break' && game.roundBreak) game.roundBreak.autoStartAt = at
+		game.paused = null
+		await this.schedule(action, at)
+		this.broadcastState()
+		// Whoever was still thinking may have left during the pause.
+		if (this.everyoneAnswered()) await this.reveal()
+	}
+
+	/** Ends the game where it is. The question on screen isn't scored. */
+	private async stop(connection: Connection) {
+		const { game } = this
+		if (game.phase === 'lobby' || game.phase === 'finished') return
+		// Nothing has been scored yet, so there is no result worth recording.
+		if (!game.lastReveal && game.currentQuestionIndex === 0) return this.restart(connection)
+		await this.ctx.storage.deleteAlarm()
+		await this.finish()
+	}
+
+	/** Back to the lobby with zero scores and new questions. Not once the game has finished. */
+	private async restart(connection: Connection) {
+		if (this.game.phase === 'lobby' || this.game.phase === 'finished') return
+		this.restarting = true
+		try {
+			if (await this.pause()) this.broadcastState()
+			try {
+				await resetGame(this.settings, this.game.gameId)
+			} catch (error) {
+				console.error(`Restarting game ${this.game.gameId} failed:`, error)
+				this.sendTo(connection, {
+					type: 'game:error',
+					message: 'Could not restart the game. Try again, or resume.'
+				})
+				return
+			}
+			const old = this.game
+			this.game = {
+				...newGameState(old.gameId),
+				orgId: old.orgId,
+				hostUserId: old.hostUserId,
+				timerSeconds: old.timerSeconds,
+				rounds: old.rounds,
+				questionsPerRound: old.questionsPerRound,
+				roundSettings: old.roundSettings,
+				speedScoring: old.speedScoring,
+				players: Object.fromEntries(
+					this.connectedPlayers().map((player) => [
+						player.userId,
+						{ ...player, score: 0, correctAnswers: 0 }
+					])
+				)
+			}
+			await this.save()
+			this.broadcastState()
+		} finally {
+			this.restarting = false
+		}
+	}
+
 	private async startQuestion(index: number) {
 		const { game } = this
 		const question = game.questions[index]
@@ -296,7 +401,7 @@ export class TriviaGame extends Server {
 
 	private async recordAnswer(userId: string, answer: string) {
 		const { game } = this
-		if (game.phase !== 'question') return
+		if (game.phase !== 'question' || game.paused) return
 		if (game.answers[userId] !== undefined) return
 		if (!game.currentChoices.includes(answer)) return
 		if (Date.now() > game.questionEndsAt + ANSWER_GRACE_MS) return
@@ -319,7 +424,7 @@ export class TriviaGame extends Server {
 
 	private async reveal() {
 		const { game } = this
-		if (game.phase !== 'question') return
+		if (game.phase !== 'question' || game.paused) return
 		const current = game.questions[game.currentQuestionIndex]
 		if (!current) return
 
@@ -397,6 +502,7 @@ export class TriviaGame extends Server {
 		if (game.phase === 'finished') return
 		game.phase = 'finished'
 		game.pending = null
+		game.paused = null
 		game.leaderboard = Object.values(game.players)
 			.sort((left, right) => right.score - left.score)
 			.map(
@@ -442,7 +548,7 @@ export class TriviaGame extends Server {
 			if (connection.state?.userId === userId) connection.close(4003, 'Removed by the host')
 		}
 		this.broadcast(this.json({ type: 'game:player-kicked', userId }))
-		if (this.game.phase === 'question' && this.everyoneAnswered()) await this.reveal()
+		if (this.everyoneAnswered()) await this.reveal()
 		else await this.save()
 	}
 
@@ -486,6 +592,7 @@ export class TriviaGame extends Server {
 
 	private everyoneAnswered() {
 		const connected = this.connectedPlayers()
+		if (this.game.phase !== 'question' || this.game.paused) return false
 		return connected.length > 0 && this.answeredCount() >= connected.length
 	}
 
@@ -512,9 +619,12 @@ export class TriviaGame extends Server {
 	private snapshotFor(userId: string): ServerEvent {
 		const { game } = this
 		const live = game.phase === 'question' || game.phase === 'reveal'
+		// While paused, deadlines are reported as the time left counted from now.
+		const frozenEndsAt = game.paused ? Date.now() + game.paused.remainingMs : null
 		return {
 			type: 'game:state',
 			phase: game.phase,
+			paused: Boolean(game.paused),
 			hostUserId: game.hostUserId,
 			currentQuestionIndex: game.currentQuestionIndex,
 			totalQuestions: game.questions.length,
@@ -532,15 +642,18 @@ export class TriviaGame extends Server {
 				totalRounds: this.totalRounds(),
 				questionsPerRound: game.questionsPerRound
 			},
-			roundBreak: game.phase === 'break' ? game.roundBreak : null,
-			countdownEndsAt: game.phase === 'countdown' ? game.countdownEndsAt : null,
+			roundBreak:
+				game.phase === 'break' && game.roundBreak
+					? { ...game.roundBreak, autoStartAt: frozenEndsAt ?? game.roundBreak.autoStartAt }
+					: null,
+			countdownEndsAt: game.phase === 'countdown' ? (frozenEndsAt ?? game.countdownEndsAt) : null,
 			liveQuestion: live
 				? {
 						question: this.publicQuestion(),
 						questionIndex: game.currentQuestionIndex,
 						roundNumber: this.roundNumberFor(game.currentQuestionIndex),
 						questionInRound: game.currentQuestionIndex % game.questionsPerRound,
-						endsAt: game.questionEndsAt,
+						endsAt: frozenEndsAt ?? game.questionEndsAt,
 						timerSeconds: game.timerSeconds,
 						answeredCount: this.answeredCount(),
 						totalPlayers: this.connectedPlayers().length,
@@ -550,6 +663,14 @@ export class TriviaGame extends Server {
 			reveal: game.phase === 'reveal' ? game.lastReveal : null,
 			leaderboard: game.phase === 'finished' ? game.leaderboard : null,
 			serverNow: Date.now()
+		}
+	}
+
+	/** Sends everyone, screens included, the whole current picture. */
+	private broadcastState() {
+		for (const connection of this.getConnections<ConnState>()) {
+			const { userId, screen } = connection.state ?? {}
+			if (userId || screen) this.sendTo(connection, this.snapshotFor(userId ?? ''))
 		}
 	}
 

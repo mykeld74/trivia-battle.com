@@ -1,9 +1,5 @@
-import {
-	getQuestionAvailability,
-	getQuestionCategories,
-	selectQuestionsForGame,
-	type CachedQuestion
-} from '$lib/trivia'
+import { getQuestionAvailability, getQuestionCategories } from '$lib/trivia'
+import { pickRounds } from '$lib/server/pick-rounds'
 import { db } from '$lib/db'
 import { gamePlayers, games, questionUsage } from '$lib/schema'
 import { sql } from 'drizzle-orm'
@@ -156,22 +152,12 @@ export const actions: Actions = {
 			return fail(400, { message: `Round ${badRound + 1} has a category that doesn't exist` })
 		}
 
-		// Pick each round's questions in turn so no question repeats within the game.
-		const picked: CachedQuestion[] = []
-		for (const [index, setting] of roundSettings.entries()) {
-			const roundQuestions = await selectQuestionsForGame({
-				orgId: org.id,
-				count: questionsPerRound,
-				category: setting.category ?? undefined,
-				mix: setting.mix,
-				excludeIds: picked.map((question) => question.id)
+		const { picked, shortRound } = await pickRounds(org.id, roundSettings, questionsPerRound)
+		if (shortRound) {
+			const { index, found } = shortRound
+			return fail(400, {
+				message: `Round ${index + 1} needs ${questionsPerRound} questions but only ${found} unused ones match ${roundLabel(roundSettings[index])}. Lower a count, shorten the rounds or pick another category.`
 			})
-			if (roundQuestions.length < questionsPerRound) {
-				return fail(400, {
-					message: `Round ${index + 1} needs ${questionsPerRound} questions but only ${roundQuestions.length} unused ones match ${roundLabel(setting)}. Lower a count, shorten the rounds or pick another category.`
-				})
-			}
-			picked.push(...roundQuestions)
 		}
 
 		// Single category/difficulty columns keep older views working; null when rounds differ.

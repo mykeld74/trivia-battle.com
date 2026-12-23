@@ -126,6 +126,11 @@ export async function markActive(env: GameEnv, gameId: string): Promise<void> {
 	await callWithRetry(env, `/api/games/${encodeURIComponent(gameId)}/activate`, { method: 'POST' })
 }
 
+/** Clears the game's saved scores on the website and draws new questions for it. */
+export async function resetGame(env: GameEnv, gameId: string): Promise<void> {
+	await callWithRetry(env, `/api/games/${encodeURIComponent(gameId)}/reset`, { method: 'POST' })
+}
+
 /** One attempt; the caller schedules retries so they survive restarts. */
 export async function saveResults(
 	env: GameEnv,

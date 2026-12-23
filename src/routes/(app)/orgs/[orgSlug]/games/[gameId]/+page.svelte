@@ -12,6 +12,8 @@
 	import QuestionPanel from '$lib/components/QuestionPanel.svelte'
 	import InvitePlayersModal from '$lib/components/game/InvitePlayersModal.svelte'
 	import Countdown from '$lib/components/game/Countdown.svelte'
+	import HostControls from '$lib/components/game/HostControls.svelte'
+	import PausedNotice from '$lib/components/game/PausedNotice.svelte'
 	import { playCorrect, playGong, playWrong } from '$lib/game-sounds'
 	import RoundBreakView from '$lib/components/RoundBreak.svelte'
 	import { roundSettingLabel } from '$lib/game-setup'
@@ -56,6 +58,9 @@
 	let clockOffset = 0
 	let connectionLost = $state(false)
 	let inviteOpen = $state(false)
+	/** When the pause reached this browser; the clocks stay frozen at that moment. */
+	let pausedAt = $state<number | null>(null)
+	const paused = $derived(pausedAt !== null)
 
 	function syncClock(serverNow: number) {
 		clockOffset = serverNow - Date.now()
@@ -65,9 +70,10 @@
 
 	function updateTimeLeft() {
 		const endsAt = phase === 'countdown' ? countdownEndsAt : questionEndsAt
+		const now = pausedAt ?? Date.now()
 		timeLeft =
 			phase === 'question' || phase === 'countdown'
-				? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+				? Math.max(0, Math.ceil((endsAt - now) / 1000))
 				: 0
 	}
 
@@ -186,6 +192,8 @@
 				// Sent on every (re)connect: put the screen exactly where the game is.
 				syncClock(payload.serverNow)
 				phase = payload.phase
+				pausedAt = payload.paused ? Date.now() : null
+				connectionError = ''
 				hostUserId = payload.hostUserId
 				totalQuestions = payload.totalQuestions || totalQuestions
 				players = payload.players
@@ -274,6 +282,7 @@
 				return
 			case 'game:finished':
 				phase = 'finished'
+				pausedAt = null
 				leaderboard = payload.leaderboard
 				return
 			case 'game:error':
@@ -328,7 +337,7 @@
 	}
 
 	function selectAnswer(choice: string) {
-		if (hasAnswered || phase === 'reveal') return
+		if (hasAnswered || phase === 'reveal' || paused) return
 		selectedAnswer = choice
 		hasAnswered = true
 		sendEvent({ type: 'player:answer', answer: choice })
@@ -376,6 +385,14 @@
 
 	{#if connectionError}
 		<p class="status buttonDanger" role="alert">{connectionError}</p>
+	{/if}
+
+	{#if isHost && phase !== 'lobby' && phase !== 'finished'}
+		<HostControls {paused} send={sendEvent} />
+	{/if}
+
+	{#if paused && phase !== 'question'}
+		<PausedNotice compact />
 	{/if}
 
 	{#if phase === 'lobby'}
@@ -512,8 +529,12 @@
 			{roundBreak}
 			currentUserId={data.currentUser.id}
 			{isHost}
+			{paused}
 			onNextRound={() => sendEvent({ type: 'host:next-round' })}
 		/>
+	{:else if phase === 'question' && paused}
+		<!-- The question stays hidden, so a pause isn't extra thinking time. -->
+		<PausedNotice />
 	{:else if phase === 'question' || phase === 'reveal'}
 		<QuestionPanel
 			{phase}

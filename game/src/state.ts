@@ -56,6 +56,8 @@ export type GameState = {
 	lastReveal: RevealResult | null
 	leaderboard: LeaderResult[] | null
 	pending: { action: PendingAction; at: number } | null
+	/** Set while the host has paused: what was scheduled, and how long it still had. */
+	paused: { action: PendingAction; remainingMs: number } | null
 	/** Final results waiting to be saved; cleared once the website has them. */
 	unsavedResults: LeaderResult[] | null
 	saveAttempts: number
@@ -86,6 +88,7 @@ export function newGameState(gameId: string): GameState {
 		lastReveal: null,
 		leaderboard: null,
 		pending: null,
+		paused: null,
 		unsavedResults: null,
 		saveAttempts: 0,
 		resultsSaved: false

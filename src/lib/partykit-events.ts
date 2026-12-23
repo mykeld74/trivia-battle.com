@@ -79,6 +79,8 @@ export type ServerEvent =
 	| {
 			type: 'game:state'
 			phase: GamePhase
+			/** The host has frozen the clock; end times are as of serverNow. */
+			paused: boolean
 			hostUserId: string
 			currentQuestionIndex: number
 			totalQuestions: number
@@ -137,3 +139,9 @@ export type ClientEvent =
 	| { type: 'host:kick'; userId: string }
 	| { type: 'host:claim' }
 	| { type: 'host:next-round' }
+	| { type: 'host:pause' }
+	| { type: 'host:resume' }
+	/** End the game now, keeping the scores so far. */
+	| { type: 'host:stop' }
+	/** Wipe this game's scores and go back to the lobby. */
+	| { type: 'host:restart' }
