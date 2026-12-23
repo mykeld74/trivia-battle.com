@@ -3,6 +3,7 @@ import { db } from '$lib/db'
 import { gameInvites, gamePlayers, games, questionUsage } from '$lib/schema'
 import { limitsFor } from '$lib/game-setup'
 import { enrolPlayer, ONLINE_WINDOW_SECONDS } from '$lib/server/game-lobby'
+import { ownerPlan } from '$lib/server/owner-plan'
 import { and, eq, sql } from 'drizzle-orm'
 import { error, fail, redirect } from '@sveltejs/kit'
 import type { Actions, PageServerLoad } from './$types'
@@ -19,7 +20,7 @@ async function requireMember(request: Request, orgSlug: string) {
 	const session = await auth.api.getSession({ headers: request.headers })
 	if (!session) throw error(401, 'Unauthorized')
 	const orgResult = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, o.plan, m.role
+		SELECT o.id, o.name, o.slug, ${ownerPlan} AS plan, m.role
 		FROM organization o
 		INNER JOIN member m ON m.organization_id = o.id
 		WHERE o.slug = ${orgSlug} AND m.user_id = ${session.user.id} AND m.suspended = false
@@ -56,7 +57,13 @@ export const load: PageServerLoad = async ({ params, request, depends }) => {
 		.where(eq(gamePlayers.gameId, params.gameId))
 	if (!roster.some((player) => player.userId === session.user.id)) {
 		if (game.status === 'finished') throw error(403, 'This game is over')
-		if (roster.length >= limitsFor(org).maxPlayers) throw error(403, 'This game is full')
+		const { maxPlayers } = limitsFor(org)
+		if (roster.length >= maxPlayers) {
+			throw error(
+				403,
+				`This game is full. This group's plan allows ${maxPlayers} players in a game.`
+			)
+		}
 		await enrolPlayer(params.gameId, session.user.id)
 		roster.push({ userId: session.user.id, score: 0, connectionStatus: 'invited' })
 	}

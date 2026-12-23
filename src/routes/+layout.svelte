@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '$lib/css/styles.css'
 	import favicon from '$lib/assets/favicon.svg'
+	import EmailConfirmedModal from '$lib/components/auth/EmailConfirmedModal.svelte'
 
 	let { children } = $props()
 </script>
@@ -19,3 +20,5 @@
 <div class="pageContent">
 	{@render children()}
 </div>
+
+<EmailConfirmedModal />

@@ -13,6 +13,7 @@ import {
 import { building } from '$app/environment'
 import { env } from '$env/dynamic/private'
 import { db } from './db'
+import { markConfirmationLink } from './email-confirmed'
 import { promoteIfListedAdmin } from './server/admin'
 import {
 	checkGroupUpdate,
@@ -22,6 +23,8 @@ import {
 } from './server/auth-guards'
 import { joinGroupsForDomain } from './server/domain-join'
 import { assertGroupHasAdminRoom, assertGroupHasRoom } from './server/group-limits'
+import { assertCanOwnAnotherGroup } from './server/user-limits'
+import { clearGroupData } from './server/delete-group'
 import { LARGEST_GROUP } from './game-setup'
 import { sendAccountEmail } from './server/email'
 import { notifyNewSignUp } from './server/signup-notice'
@@ -66,7 +69,7 @@ export const auth = betterAuth({
 				subject: 'Confirm your email for Trivia Battle',
 				heading: 'Confirm your email',
 				body: `Hi ${user.name || 'there'}, confirm this address so you can recover your account if you ever lose your password.`,
-				action: { label: 'Confirm email', url }
+				action: { label: 'Confirm email', url: markConfirmationLink(url) }
 			})
 	},
 	user: {
@@ -113,13 +116,20 @@ export const auth = betterAuth({
 			// The real per-group cap is enforced in the hooks below.
 			membershipLimit: LARGEST_GROUP,
 			organizationHooks: {
-				beforeCreateOrganization: checkNewGroup,
+				beforeCreateOrganization: async (data) => {
+					await checkNewGroup(data)
+					await assertCanOwnAnotherGroup(data.user.id)
+				},
+				beforeDeleteOrganization: async ({ organization }) => {
+					await clearGroupData(organization.id)
+				},
 				beforeUpdateOrganization: checkGroupUpdate,
 				beforeCreateInvitation: async ({ organization }) => {
 					await assertGroupHasRoom(organization.id)
 				},
-				beforeAcceptInvitation: async ({ invitation, organization }) => {
+				beforeAcceptInvitation: async ({ invitation, organization, user }) => {
 					await assertGroupHasRoom(organization.id)
+					if (invitation.role === 'owner') await assertCanOwnAnotherGroup(user.id)
 					if (invitation.role === 'admin') await assertGroupHasAdminRoom(organization.id)
 				},
 				beforeAddMember: async ({ member, organization }) => {
@@ -127,6 +137,10 @@ export const auth = betterAuth({
 					if (member.role === 'admin') await assertGroupHasAdminRoom(organization.id)
 				},
 				beforeUpdateMemberRole: async ({ member, newRole, organization }) => {
+					// Handing someone ownership counts against their groups, like creating one.
+					if (newRole.split(',').includes('owner') && member.role !== 'owner') {
+						await assertCanOwnAnotherGroup(member.userId, false)
+					}
 					if (newRole === 'admin' && member.role !== 'admin' && member.role !== 'owner') {
 						await assertGroupHasAdminRoom(organization.id)
 					}

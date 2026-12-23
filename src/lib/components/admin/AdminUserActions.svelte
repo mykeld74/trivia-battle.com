@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms'
+	import { PLANS, PLAN_IDS } from '$lib/game-setup'
 	import type { SubmitFunction } from '@sveltejs/kit'
 
-	type User = { email: string; role: string; banned: boolean; banReason: string | null }
+	type User = {
+		email: string
+		role: string
+		plan: string
+		banned: boolean
+		banReason: string | null
+	}
 	type FormResult = { action: string; ok?: boolean; message?: string } | null | undefined
 
 	let { user, form }: { user: User; form: FormResult } = $props()
@@ -11,6 +18,7 @@
 		sendReset: `Reset link sent to ${user.email}.`,
 		setPassword: 'Password changed and the user was signed out everywhere.',
 		setRole: 'Role updated.',
+		setPlan: 'Plan updated.',
 		ban: 'User suspended and signed out.',
 		unban: 'Suspension lifted.',
 		signOutEverywhere: 'Signed out of every device.'
@@ -51,6 +59,17 @@
 			/>
 		</label>
 		<button class="buttonGhost" type="submit">Set password</button>
+	</form>
+
+	<form method="POST" action="?/setPlan" use:enhance class="layoutStack">
+		<h3>Plan</h3>
+		<p class="muted">Sets their own limits and those of every group they own.</p>
+		<select name="plan" aria-label="Plan" value={user.plan}>
+			{#each PLAN_IDS as id (id)}
+				<option value={id}>{PLANS[id].label}</option>
+			{/each}
+		</select>
+		<button class="buttonGhost" type="submit">Save plan</button>
 	</form>
 
 	<form

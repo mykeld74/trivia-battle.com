@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms'
 	import { timeAgo } from '$lib/admin'
-	import { PLANS, PLAN_IDS } from '$lib/game-setup'
+	import { planLabel } from '$lib/game-setup'
 	import { formatDate } from '$lib/leaderboard'
 	import type { AdminGroupRow } from '$lib/server/admin-stats'
 
@@ -22,7 +21,7 @@
 					<th scope="col" class="num">Games</th>
 					<th scope="col">Last game</th>
 					<th scope="col">Created</th>
-					<th scope="col">Plan</th>
+					<th scope="col">Owner's plan</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -38,17 +37,7 @@
 						<td class="num">{group.games}</td>
 						<td class="date">{timeAgo(group.lastGameAt)}</td>
 						<td class="date">{formatDate(group.createdAt)}</td>
-						<td>
-							<form method="POST" action="?/setPlan" use:enhance class="planForm">
-								<input type="hidden" name="orgId" value={group.id} />
-								<select name="plan" aria-label="Plan for {group.name}" value={group.plan}>
-									{#each PLAN_IDS as id (id)}
-										<option value={id}>{PLANS[id].label}</option>
-									{/each}
-								</select>
-								<button class="buttonGhost" type="submit">Save</button>
-							</form>
-						</td>
+						<td>{planLabel(group.plan)}</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -67,7 +56,7 @@
 	td {
 		padding-inline: 0.4rem;
 	}
-	/* Long names and slugs wrap instead of pushing the plan off the edge. */
+	/* Long names and slugs wrap instead of pushing the last column off the edge. */
 	.group {
 		min-width: 10rem;
 		overflow-wrap: anywhere;
@@ -86,25 +75,5 @@
 	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
-	}
-	.planForm {
-		display: grid;
-		grid-auto-flow: column;
-		gap: 0.4rem;
-		align-items: center;
-	}
-	/* Forms stretch selects to 100%, which squeezes the plan name out of view. */
-	select {
-		width: auto;
-		min-width: 6.5rem;
-		min-height: 36px;
-		padding: 0.35rem 0.5rem;
-		font-size: 0.85rem;
-	}
-	button {
-		min-height: 36px;
-		padding: 0.35rem 0.7rem;
-		font-size: 0.85rem;
-		white-space: nowrap;
 	}
 </style>

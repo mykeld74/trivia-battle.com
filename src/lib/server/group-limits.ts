@@ -2,17 +2,15 @@ import { APIError } from 'better-auth/api'
 import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 import { db } from '$lib/db'
 import { limitsFor, type GroupLimits } from '$lib/game-setup'
-import { games, member, organization } from '$lib/schema'
+import { games, member } from '$lib/schema'
 import { OPEN_GAME_HOURS } from './game-lobby'
+import { ownerPlan } from './owner-plan'
 
 export async function limitsForOrgId(orgId: string): Promise<GroupLimits> {
-	const [org] = await db
-		.select({ plan: organization.plan })
-		.from(organization)
-		.where(eq(organization.id, orgId))
-		.limit(1)
-	if (!org) return limitsFor({})
-	return limitsFor(org)
+	const result = await db.execute(
+		sql`SELECT ${ownerPlan} AS plan FROM organization o WHERE o.id = ${orgId} LIMIT 1`
+	)
+	return limitsFor({ plan: result.rows[0]?.plan as string | undefined })
 }
 
 export async function memberCount(orgId: string): Promise<number> {
@@ -28,7 +26,7 @@ export async function assertGroupHasRoom(orgId: string): Promise<void> {
 	const limits = await limitsForOrgId(orgId)
 	if ((await memberCount(orgId)) >= limits.maxMembers) {
 		throw new APIError('FORBIDDEN', {
-			message: `This group is full. It can have ${limits.maxMembers} people.`
+			message: `This group is full. Its plan allows ${limits.maxMembers} people, so someone has to be removed before anyone else can join.`
 		})
 	}
 }
@@ -71,7 +69,7 @@ export async function assertGroupHasAdminRoom(orgId: string): Promise<void> {
 	const limits = await limitsForOrgId(orgId)
 	if ((await adminCount(orgId)) >= limits.maxAdmins) {
 		throw new APIError('FORBIDDEN', {
-			message: `This group can have ${limits.maxAdmins} admins, including the owner.`
+			message: `This group's plan allows ${limits.maxAdmins} admins, including the owner. Remove an admin to add another.`
 		})
 	}
 }

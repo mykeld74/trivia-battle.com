@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte'
 	import { enhance } from '$app/forms'
 	import { invalidateAll } from '$app/navigation'
+	import { resolve } from '$app/paths'
 	import { authClient } from '$lib/auth-client'
+	import DeleteGroup from '$lib/components/DeleteGroup.svelte'
 	import { isPublicMailDomain, parseDomains } from '$lib/email-domains'
 
 	type InvitationRow = {
@@ -164,6 +166,12 @@
 				scoreboard, and approve or invite players. Only you can add or remove admins.
 			</p>
 		{/if}
+		{#if isOwner && adminsFull}
+			<p class="muted">
+				All {data.adminLimit} admin places on the {data.plan} plan are used, including yours. Remove an
+				admin to make someone else one.
+			</p>
+		{/if}
 		<ul class="layoutStack">
 			{#each members as member (member.id)}
 				<li class="layoutRow">
@@ -253,8 +261,14 @@
 			<p class="muted">
 				{data.members.length} of {data.memberLimit} places filled. {adminSeats} of {data.adminLimit}
 				admin places used.
-				{#if groupFull}This group is full.{/if}
 			</p>
+			{#if groupFull}
+				<p class="status buttonDanger" role="status">This group is full.</p>
+				<p>
+					The {data.plan} plan allows {data.memberLimit} people in a group. Remove someone to make room,
+					or <a href={resolve('/contact')}>contact us</a> if you need more.
+				</p>
+			{/if}
 			<form
 				class="layoutRow"
 				onsubmit={(event) => {
@@ -310,5 +324,9 @@
 				</button>
 			</form>
 		</section>
+	{/if}
+
+	{#if isOwner}
+		<DeleteGroup name={data.org.name} message={form?.deleteMessage} />
 	{/if}
 </section>

@@ -1,5 +1,5 @@
 import type { Mix } from './question-mix'
-/** Limits for one group, set by its plan. */
+/** Limits for one group, set by its owner's plan. */
 export type GroupLimits = {
 	maxRounds: number
 	minQuestionsPerRound: number
@@ -22,10 +22,22 @@ const SHARED_LIMITS = {
 	maxTimerSeconds: 30
 } as const
 
-/** Each plan is a set of limits. Add a plan here and it shows up for site admins to assign. */
+/** Limits on what one person can do, across all their groups. */
+export type UserLimits = {
+	/** Groups a person can own at once. Deleting one frees its place. */
+	maxGroups: number
+	/** Games a person can set up in any 24 hours. */
+	maxGamesPerDay: number
+}
+
+/**
+ * A plan belongs to a person. It sets what they can do, and the limits of every group they own.
+ * Add a plan here and it shows up for site admins to assign.
+ */
 export const PLANS = {
 	free: {
 		label: 'Free',
+		user: { maxGroups: 3, maxGamesPerDay: 3 },
 		limits: {
 			...SHARED_LIMITS,
 			maxRounds: 3,
@@ -38,6 +50,7 @@ export const PLANS = {
 	},
 	pro: {
 		label: 'Pro',
+		user: { maxGroups: 20, maxGamesPerDay: 50 },
 		limits: {
 			...SHARED_LIMITS,
 			maxRounds: 10,
@@ -48,7 +61,7 @@ export const PLANS = {
 			maxAdmins: 10
 		}
 	}
-} as const satisfies Record<string, { label: string; limits: GroupLimits }>
+} as const satisfies Record<string, { label: string; user: UserLimits; limits: GroupLimits }>
 
 export type PlanId = keyof typeof PLANS
 
@@ -66,7 +79,16 @@ export const GAME_LIMITS: GroupLimits = PLANS[DEFAULT_PLAN].limits
 /** The biggest group any plan allows, for libraries that want one fixed number. */
 export const LARGEST_GROUP = Math.max(...PLAN_IDS.map((id) => PLANS[id].limits.maxMembers))
 
-/** A group's limits come from its plan. A plan this code doesn't know falls back to the default. */
+/** The plan's name, or the default's when this code doesn't know the plan. */
+export function planLabel(plan: string | null | undefined): string {
+	return PLANS[isPlanId(plan) ? plan : DEFAULT_PLAN].label
+}
+
+export function userLimitsFor(plan: string | null | undefined): UserLimits {
+	return PLANS[isPlanId(plan) ? plan : DEFAULT_PLAN].user
+}
+
+/** A group's limits come from its owner's plan. An unknown plan falls back to the default. */
 export function limitsFor(org: { plan?: string | null }): GroupLimits {
 	return isPlanId(org.plan) ? PLANS[org.plan].limits : GAME_LIMITS
 }

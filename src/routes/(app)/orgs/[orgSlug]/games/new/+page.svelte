@@ -77,6 +77,7 @@
 	const fits = (count: number) =>
 		count <= limits.maxRounds && count * length <= limits.maxTotalQuestions
 	const gamesFull = $derived(data.openGames >= limits.maxActiveGames)
+	const canAddRound = $derived(fits(rounds.length + 1))
 	const tooShort = $derived(rounds.some((_, index) => shortage(index) !== ''))
 	const minutes = $derived(
 		Math.max(
@@ -88,6 +89,14 @@
 			)
 		)
 	)
+
+	// Shown in the visitor's own time zone.
+	const when = (iso: string) =>
+		new Date(iso).toLocaleString(undefined, {
+			weekday: 'long',
+			hour: 'numeric',
+			minute: '2-digit'
+		})
 
 	function addRound() {
 		rounds.push(newRoundDraft())
@@ -128,9 +137,30 @@
 		>
 	</header>
 
+	{#if data.daily.full}
+		<div class="card layoutStack" role="alert">
+			<h2>That's your {data.daily.max} games for today</h2>
+			<p>
+				The {data.daily.plan} plan lets you set up {data.daily.max} games in any 24 hours.
+				{#if data.daily.nextAt}
+					You can set up another after <strong>{when(data.daily.nextAt)}</strong>.
+				{/if}
+			</p>
+			<p class="muted">
+				Cancelling a game that hasn't started gives it back. Joining other people's games never
+				counts. Need more? <a href={resolve('/contact')}>Contact us</a>.
+			</p>
+		</div>
+	{:else}
+		<p class="muted">
+			{data.daily.max - data.daily.used} of your {data.daily.max} games left in the current 24 hours.
+		</p>
+	{/if}
+
 	{#if gamesFull}
 		<p class="status buttonDanger" role="alert">
-			This group already has {limits.maxActiveGames} games open. Finish one before starting another.
+			This group already has {limits.maxActiveGames} games open, the most its plan allows. Finish or cancel
+			one before starting another.
 		</p>
 	{/if}
 
@@ -154,10 +184,23 @@
 			{rounds}
 			{notes}
 			bind:active
-			canAdd={fits(rounds.length + 1)}
+			canAdd={canAddRound}
 			onadd={addRound}
 			onremove={removeRound}
 		/>
+
+		{#if !canAddRound}
+			<p class="muted" role="status">
+				This group is on the {data.groupPlan} plan: up to {limits.maxRounds} rounds and
+				{limits.maxTotalQuestions} questions in a game, with {limits.maxQuestionsPerRound} questions at
+				most in a round.
+				{#if rounds.length < limits.maxRounds}
+					Choose fewer questions per round to add another round.
+				{:else}
+					Need longer games? <a href={resolve('/contact')}>Contact us</a>.
+				{/if}
+			</p>
+		{/if}
 
 		<section class="card layoutStack" aria-label={`Round ${active + 1} difficulty`}>
 			<h2>Round {active + 1} difficulty</h2>
@@ -199,7 +242,7 @@
 			maxLength={maxQuestionsForRound(limits, rounds.length)}
 			{minutes}
 			busy={isSubmitting}
-			blocked={gamesFull || tooShort || !fits(rounds.length)}
+			blocked={data.daily.full || gamesFull || tooShort || !fits(rounds.length)}
 			message={form?.message}
 		/>
 	</form>

@@ -6,7 +6,9 @@ import {
 	defaultSetupFor,
 	isPlanId,
 	limitsFor,
-	maxQuestionsForRound
+	maxQuestionsForRound,
+	planLabel,
+	userLimitsFor
 } from './game-setup'
 
 describe('group limits', () => {
@@ -28,6 +30,13 @@ describe('group limits', () => {
 		expect(GAME_LIMITS.maxAdmins).toBe(2)
 		expect(PLANS.pro.limits.maxActiveGames).toBeGreaterThan(GAME_LIMITS.maxActiveGames)
 		expect(PLANS.pro.limits.maxAdmins).toBeGreaterThan(GAME_LIMITS.maxAdmins)
+	})
+
+	it('gives a free person 3 groups and 3 games a day', () => {
+		expect(userLimitsFor('free')).toEqual({ maxGroups: 3, maxGamesPerDay: 3 })
+		expect(userLimitsFor(undefined)).toEqual(userLimitsFor('free'))
+		expect(userLimitsFor('pro').maxGroups).toBeGreaterThan(3)
+		expect(planLabel('gold')).toBe('Free')
 	})
 
 	it('treats a missing or unknown plan as free', () => {

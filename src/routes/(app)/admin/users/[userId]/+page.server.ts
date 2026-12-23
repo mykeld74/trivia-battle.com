@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { APIError } from 'better-auth/api'
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
+import { isPlanId } from '$lib/game-setup'
 import { deleteAvatar } from '$lib/server/avatars'
 import { leaderboardSnapshots, member, organization, user as userTable } from '$lib/schema'
 import { getUserDetail } from '$lib/server/admin-stats'
@@ -54,6 +55,14 @@ export const actions: Actions = {
 				headers: request.headers
 			})
 		})
+	},
+	setPlan: async ({ request, params }) => {
+		await requireAdmin(request.headers)
+		const plan = (await request.formData()).get('plan')
+		if (!isPlanId(plan)) return fail(400, { action: 'setPlan', message: 'Pick a plan.' })
+		return run('setPlan', () =>
+			db.update(userTable).set({ plan }).where(eq(userTable.id, params.userId))
+		)
 	},
 	setRole: async ({ request, params }) => {
 		const session = await requireAdmin(request.headers)

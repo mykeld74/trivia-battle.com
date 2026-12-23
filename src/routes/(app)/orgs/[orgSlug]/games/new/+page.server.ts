@@ -7,13 +7,23 @@ import { fail, redirect } from '@sveltejs/kit'
 import { z } from 'zod'
 import { requireScoreManager } from '$lib/server/org-access'
 import { openGameCount } from '$lib/server/group-limits'
+import { gameAllowance } from '$lib/server/user-limits'
 import { lastSetupFor } from '$lib/server/game-setup'
-import { ALL_DIFFICULTIES, limitsFor, roundSettingLabel, type GroupLimits } from '$lib/game-setup'
+import {
+	ALL_DIFFICULTIES,
+	limitsFor,
+	planLabel,
+	roundSettingLabel,
+	type GroupLimits
+} from '$lib/game-setup'
 import { mixTotal } from '$lib/question-mix'
 import type { RoundSetting } from '$lib/partykit-events'
 import type { Actions, PageServerLoad } from './$types'
 
 const NOT_ALLOWED = 'Only group owners and admins can set up games'
+
+const dailyLimitMessage = (allowance: { max: number; plan: string }) =>
+	`You've set up ${allowance.max} games in the last 24 hours, the most the ${allowance.plan} plan allows.`
 
 // "easy,medium,hard" counts per round, e.g. "3,10,2"; empty means the standard mix.
 const mixField = z
@@ -96,6 +106,8 @@ export const load: PageServerLoad = async ({ params, request }) => {
 			)
 		},
 		limits,
+		groupPlan: planLabel(org.plan),
+		daily: await gameAllowance(session.user.id),
 		isOwner: org.role === 'owner',
 		openGames: await openGameCount(org.id)
 	}
@@ -115,9 +127,12 @@ export const actions: Actions = {
 		const limits = limitsFor(org)
 		if ((await openGameCount(org.id)) >= limits.maxActiveGames) {
 			return fail(403, {
-				message: `This group already has ${limits.maxActiveGames} games open. Finish one before starting another.`
+				message: `This group already has ${limits.maxActiveGames} games open, the most its plan allows. Finish or cancel one before starting another.`
 			})
 		}
+
+		const daily = await gameAllowance(session.user.id)
+		if (daily.full) return fail(403, { message: dailyLimitMessage(daily) })
 
 		const parsed = gameSchemaFor(limits).safeParse({
 			rounds: formData.get('rounds'),
@@ -178,7 +193,11 @@ export const actions: Actions = {
 				: null
 
 		const gameId = crypto.randomUUID()
-		await db.transaction(async (tx) => {
+		const created = await db.transaction(async (tx) => {
+			// One at a time per person, so two quick submits can't both take the last game of the day.
+			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${session.user.id}))`)
+			if ((await gameAllowance(session.user.id, tx)).full) return false
+
 			await tx.insert(games).values({
 				id: gameId,
 				orgId: org.id,
@@ -206,7 +225,9 @@ export const actions: Actions = {
 			await tx
 				.insert(gamePlayers)
 				.values({ gameId, userId: session.user.id, connectionStatus: 'invited' })
+			return true
 		})
+		if (!created) return fail(403, { message: dailyLimitMessage(daily) })
 
 		throw redirect(303, `/orgs/${params.orgSlug}/games/${gameId}`)
 	}

@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { db } from '$lib/db'
+import { ownerPlan } from './owner-plan'
 
 /** Timestamps go out as ISO strings so the driver never guesses the time zone. */
 const iso = (column: string) => sql.raw(`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`)
@@ -46,6 +47,7 @@ export type AdminUserRow = {
 	email: string
 	emailVerified: boolean
 	role: string
+	plan: string
 	banned: boolean
 	createdAt: string
 	lastSeenAt: string | null
@@ -65,7 +67,7 @@ export function listUsers(search = ''): Promise<AdminUserRow[]> {
 
 async function listUsersWhere(filter: SQL): Promise<AdminUserRow[]> {
 	const result = await db.execute(sql`
-		SELECT u.id, u.name, u.email, u.email_verified, COALESCE(u.role, 'user') AS role,
+		SELECT u.id, u.name, u.email, u.email_verified, COALESCE(u.role, 'user') AS role, u.plan,
 			COALESCE(u.banned, false) AS banned,
 			${iso('u.created_at')} AS created_at,
 			${iso('s.last_seen')} AS last_seen,
@@ -94,6 +96,7 @@ async function listUsersWhere(filter: SQL): Promise<AdminUserRow[]> {
 			email: row.email as string,
 			emailVerified: row.email_verified as boolean,
 			role: row.role as string,
+			plan: row.plan as string,
 			banned: row.banned as boolean,
 			createdAt: row.created_at as string,
 			lastSeenAt: (row.last_seen as string | null) ?? null,
@@ -121,7 +124,7 @@ export type AdminGroupRow = {
 
 export async function listGroups(): Promise<AdminGroupRow[]> {
 	const result = await db.execute(sql`
-		SELECT o.id, o.name, o.slug, o.plan, ${iso('o.created_at')} AS created_at,
+		SELECT o.id, o.name, o.slug, ${ownerPlan} AS plan, ${iso('o.created_at')} AS created_at,
 			(SELECT COUNT(*)::int FROM member m WHERE m.organization_id = o.id) AS members,
 			(SELECT COALESCE(NULLIF(TRIM(u.name), ''), u.email) FROM member m
 				INNER JOIN "user" u ON u.id = m.user_id

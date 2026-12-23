@@ -1,9 +1,11 @@
-import { error, fail } from '@sveltejs/kit'
+import { error, fail, redirect } from '@sveltejs/kit'
+import { APIError } from 'better-auth/api'
 import { and, eq, sql } from 'drizzle-orm'
 import { auth } from '$lib/auth'
 import { db } from '$lib/db'
 import { groupExclusion, member } from '$lib/schema'
-import { limitsFor } from '$lib/game-setup'
+import { limitsFor, planLabel } from '$lib/game-setup'
+import { deleteGroupSnapshots } from '$lib/server/score-snapshots'
 import { requireOrgMember } from '$lib/server/org-access'
 import type { Actions, PageServerLoad } from './$types'
 
@@ -41,7 +43,8 @@ export const load: PageServerLoad = async ({ params, request }) => {
 		currentUserId: session.user.id,
 		members: rows.rows as unknown as MemberRow[],
 		memberLimit: limitsFor(org).maxMembers,
-		adminLimit: limitsFor(org).maxAdmins
+		adminLimit: limitsFor(org).maxAdmins,
+		plan: planLabel(org.plan)
 	}
 }
 
@@ -71,6 +74,26 @@ const memberIdOf = async (request: Request) =>
 	String((await request.clone().formData()).get('memberId') ?? '')
 
 export const actions: Actions = {
+	deleteGroup: async ({ request, params, platform }) => {
+		const typed = String((await request.clone().formData()).get('confirmName') ?? '')
+		const { org } = await requireOrgMember(request, params.orgSlug)
+		if (org.role !== 'owner') throw error(403, 'Only the owner can delete a group')
+		if (typed.trim() !== org.name.trim()) {
+			return fail(400, { deleteMessage: 'Type the group name exactly to delete it.' })
+		}
+		try {
+			await auth.api.deleteOrganization({
+				body: { organizationId: org.id },
+				headers: request.headers
+			})
+		} catch (cause) {
+			return fail(400, {
+				deleteMessage: cause instanceof APIError ? cause.message : 'Could not delete the group.'
+			})
+		}
+		if (platform?.env.AVATARS) await deleteGroupSnapshots(platform.env.AVATARS, org.id)
+		throw redirect(303, '/orgs')
+	},
 	suspend: async ({ request, params }) => {
 		const { target } = await requireManageable(request, params, await memberIdOf(request))
 		await db.update(member).set({ suspended: true }).where(eq(member.id, target.id))

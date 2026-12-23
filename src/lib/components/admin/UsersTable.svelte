@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
 	import { timeAgo } from '$lib/admin'
+	import { planLabel } from '$lib/game-setup'
 	import { formatDate } from '$lib/leaderboard'
 	import type { AdminUserRow } from '$lib/server/admin-stats'
 
@@ -20,6 +21,7 @@
 					<th scope="col" class="num">Games total</th>
 					<th scope="col" class="num">Hosted</th>
 					<th scope="col" class="num">Groups</th>
+					<th scope="col">Plan</th>
 					<th scope="col">Signs in with</th>
 					<th scope="col">Joined</th>
 				</tr>
@@ -43,6 +45,7 @@
 						<td class="num">{user.gamesPlayed}</td>
 						<td class="num">{user.gamesHosted}</td>
 						<td class="num">{user.groups}</td>
+						<td>{planLabel(user.plan)}</td>
 						<td>{user.signInMethods.join(', ') || '—'}</td>
 						<td>{formatDate(user.createdAt)}</td>
 					</tr>

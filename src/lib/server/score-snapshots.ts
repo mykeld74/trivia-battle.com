@@ -24,6 +24,12 @@ export function snapshotKey(orgId: string, id: string): string | null {
 	return `scores/${orgId}/${id}.png`
 }
 
+/** Removes every shared scoreboard of a group that is being deleted. */
+export async function deleteGroupSnapshots(bucket: R2Bucket, orgId: string): Promise<void> {
+	const { objects } = await bucket.list({ prefix: `scores/${orgId}/` })
+	if (objects.length) await bucket.delete(objects.map((object) => object.key))
+}
+
 export async function storeSnapshot(
 	bucket: R2Bucket,
 	orgId: string,

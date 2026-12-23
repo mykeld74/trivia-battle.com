@@ -11,6 +11,8 @@ export const user = pgTable('user', {
 	phone: text('phone'),
 	// Admin plugin
 	role: text('role').default('user'),
+	// The person's plan, which sets their own caps and those of the groups they own.
+	plan: text('plan').default('free').notNull(),
 	banned: boolean('banned').default(false),
 	banReason: text('ban_reason'),
 	banExpires: timestamp('ban_expires'),
@@ -91,7 +93,7 @@ export const organization = pgTable(
 		logo: text('logo'),
 		createdAt: timestamp('created_at').notNull(),
 		metadata: text('metadata'),
-		// Which plan the group is on, which sets its round, question and member caps.
+		// No longer read: plans belong to people (user.plan). Kept so the live data isn't dropped.
 		plan: text('plan').default('free').notNull()
 	},
 	(table) => [uniqueIndex('organization_slug_uidx').on(table.slug)]
