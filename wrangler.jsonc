@@ -13,6 +13,8 @@
 	// The trivia-battle.com zone must be on this Cloudflare account; deploying creates the DNS record.
 	"routes": [{ "pattern": "trivia-battle.com", "custom_domain": true }],
 	"workers_dev": true,
+	// Mondays at 15:00 UTC (8 am Mountain, 9 am in summer): the weekly sign-up email.
+	"triggers": { "crons": ["0 15 * * MON"] },
 	"preview_urls": true,
 	"vars": {
 		"BETTER_AUTH_URL": "https://trivia-battle.com",

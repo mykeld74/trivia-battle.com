@@ -27,7 +27,6 @@ import { assertCanOwnAnotherGroup } from './server/user-limits'
 import { clearGroupData } from './server/delete-group'
 import { LARGEST_GROUP } from './game-setup'
 import { sendAccountEmail } from './server/email'
-import { notifyNewSignUp } from './server/signup-notice'
 import { enabledSocialProviders } from './server/sign-in-methods'
 
 // Admins can stand in for the owner, but only the owner decides who is an admin:
@@ -95,7 +94,6 @@ export const auth = betterAuth({
 				after: async (user) => {
 					await promoteIfListedAdmin(user)
 					await joinGroupsForDomain(user)
-					await notifyNewSignUp(user, siteUrl.origin)
 				}
 			},
 			update: {

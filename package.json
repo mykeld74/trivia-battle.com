@@ -10,7 +10,7 @@
 		"deploy:game": "cd game && pnpm run deploy",
 		"test:multiplayer": "cd game && pnpm test:multiplayer",
 		"dev:all": "pnpm exec concurrently -k -n app,party -c blue,magenta \"pnpm dev\" \"pnpm dev:party\"",
-		"build": "pnpm gen && vite build",
+		"build": "pnpm gen && vite build && node scripts/add-cron.mjs",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173 --var HTTPS_ONLY:false",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "pnpm gen && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
