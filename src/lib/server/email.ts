@@ -1,5 +1,5 @@
 /**
- * Sends account emails through Resend (https://resend.com/docs/api-reference/emails/send-email).
+ * Sends account emails and contact form reports through Resend (https://resend.com/docs/api-reference/emails/send-email).
  * Without RESEND_API_KEY (local development) the email is printed to the server console instead,
  * so links can still be followed.
  */
@@ -66,13 +66,15 @@ function renderText({ heading, body, action }: AccountEmail): string {
 	return [heading, '', body, action ? `\n${action.label}: ${action.url}` : ''].join('\n')
 }
 
-export async function sendAccountEmail(email: AccountEmail): Promise<void> {
-	if (!env.RESEND_API_KEY) {
-		console.info(
-			`[email] To ${email.to}: ${email.subject}${email.action ? `\n  ${email.action.url}` : ''}`
-		)
-		return
-	}
+type Message = {
+	to: string
+	subject: string
+	text: string
+	html?: string
+	replyTo?: string
+}
+
+async function deliver({ replyTo, to, ...message }: Message): Promise<void> {
 	const response = await fetch('https://api.resend.com/emails', {
 		method: 'POST',
 		headers: {
@@ -81,13 +83,46 @@ export async function sendAccountEmail(email: AccountEmail): Promise<void> {
 		},
 		body: JSON.stringify({
 			from: env.EMAIL_FROM || DEFAULT_FROM,
-			to: [email.to],
-			subject: email.subject,
-			html: renderHtml(email),
-			text: renderText(email)
+			to: [to],
+			reply_to: replyTo,
+			...message
 		})
 	})
 	if (!response.ok) {
 		throw new Error(`Resend refused the email (${response.status}): ${await response.text()}`)
 	}
+}
+
+export async function sendAccountEmail(email: AccountEmail): Promise<void> {
+	if (!env.RESEND_API_KEY) {
+		console.info(
+			`[email] To ${email.to}: ${email.subject}${email.action ? `\n  ${email.action.url}` : ''}`
+		)
+		return
+	}
+	await deliver({
+		to: email.to,
+		subject: email.subject,
+		html: renderHtml(email),
+		text: renderText(email)
+	})
+}
+
+/**
+ * Emails the people who run the site: contact form reports and new sign-ups. Plain text only, so
+ * nothing a stranger typed is ever rendered. With replyTo, replying goes to whoever wrote it.
+ */
+export async function sendAdminEmail(email: {
+	subject: string
+	text: string
+	replyTo?: string
+}): Promise<void> {
+	// CONTACT_EMAIL if set, otherwise the first site admin.
+	const to = env.CONTACT_EMAIL || env.ADMIN_EMAILS?.split(',')[0]?.trim()
+	if (!env.RESEND_API_KEY) {
+		console.info(`[email] To ${to || '(no recipient)'}: ${email.subject}\n${email.text}`)
+		return
+	}
+	if (!to) throw new Error('Set CONTACT_EMAIL or ADMIN_EMAILS to receive site emails')
+	await deliver({ to, ...email })
 }

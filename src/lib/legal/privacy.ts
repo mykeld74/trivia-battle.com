@@ -1,11 +1,11 @@
 import { LEGAL, type LegalDocument } from './config'
 
-const { siteName, operator, contactEmail, effectiveDate, domain } = LEGAL
+const { siteName, operator, contactEmail, domain } = LEGAL
 
 export const privacy: LegalDocument = {
 	slug: 'privacy',
 	title: 'Privacy Policy',
-	updated: effectiveDate,
+	updated: 'December 23, 2026',
 	summary: `We collect what's needed to run your account and your games: your name, email, groups and scores. We don't sell your data, show ads or use tracking cookies. You can ask us to see, correct or delete your data at any time.`,
 	sections: [
 		{
@@ -23,6 +23,7 @@ export const privacy: LegalDocument = {
 						'Group information: the groups you create or join, your role in each (owner, admin or player), and invitations, including the email addresses of people invited.',
 						'Gameplay: the games you are part of, your scores, how many questions you answered correctly, and when games were played.',
 						'Sign-in records: when you sign in we store a session record with your IP address and your browser and device type (user agent), so we can keep you signed in and protect your account.',
+						'Messages to us: what you send through our contact form (your name, email address and message), along with your browser type and, if you are signed in, your account ID, so we can look into it and reply.',
 						'Server logs: our hosting providers automatically log technical information such as IP addresses and request times, which help keep the Service secure and working.'
 					]
 				},
@@ -65,6 +66,8 @@ export const privacy: LegalDocument = {
 				'We use a few service providers to run the Service. They handle data only on our behalf:',
 				{
 					list: [
+						'[Cloudflare Turnstile](https://www.cloudflare.com/application-services/products/turnstile/) checks that contact form messages come from a person. It looks at your IP address and browser details when you open the form.',
+						'[Resend](https://resend.com) delivers our emails, including messages sent through the contact form.',
 						'[Neon](https://neon.com) stores our database, on servers in the United States (AWS US East).',
 						'[Cloudflare](https://www.cloudflare.com) hosts the website and the real-time game servers, through its PartyKit platform.',
 						"[Google Fonts](https://fonts.google.com) serves the site's fonts. When a page loads, your browser requests the fonts from Google, which receives your IP address and browser details. See [Google's privacy policy](https://policies.google.com/privacy)."

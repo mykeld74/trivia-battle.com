@@ -4,6 +4,7 @@
 	import { terms } from '$lib/legal/terms'
 	import { LEGAL } from '$lib/legal/config'
 	import LegalText from './LegalText.svelte'
+	import ContactModal from '$lib/components/contact/ContactModal.svelte'
 	import { fade } from 'svelte/transition'
 
 	/** footer: copyright and links. agreement: "By creating an account you agree to…" */
@@ -16,6 +17,7 @@
 	let open = $state<Slug>('terms')
 	let scroller = $state<HTMLDivElement | null>(null)
 	let closing = $state(false)
+	let contactOpen = $state(false)
 
 	const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -52,6 +54,13 @@
 		show(slug)
 	}
 
+	// Same for "Contact us": the link goes to /contact, and with JS it opens the form here.
+	function openContact(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+		event.preventDefault()
+		contactOpen = true
+	}
+
 	// Links between the two documents swap the modal's content instead of navigating.
 	function handleInnerClick(event: MouseEvent) {
 		const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-legal-link]')
@@ -84,7 +93,9 @@
 		<span>© {new Date().getFullYear()} {LEGAL.operator}</span>
 		{@render link('terms', 'Terms of Use')}
 		{@render link('privacy', 'Privacy Policy')}
+		<a href={resolve('/contact')} onclick={openContact}>Contact us</a>
 	</nav>
+	<ContactModal open={contactOpen} onclose={() => (contactOpen = false)} />
 {/if}
 
 <dialog

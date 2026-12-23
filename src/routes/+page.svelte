@@ -3,6 +3,7 @@
 	import CategoryBand from '$lib/components/landing/CategoryBand.svelte'
 	import LegalLinks from '$lib/components/legal/LegalLinks.svelte'
 	import LogoMark from '$lib/components/LogoMark.svelte'
+	import MobileMenu from '$lib/components/nav/MobileMenu.svelte'
 	import { formatQuestionCount } from '$lib/trivia-format'
 
 	let { data } = $props()
@@ -16,16 +17,20 @@
 	/>
 </svelte:head>
 
+{#snippet links()}
+	<a href="#how">How it works</a>
+	<a href="#categories">Categories</a>
+	<a href="#scoring">Scoring</a>
+	<a href={resolve('/contact')}>Contact</a>
+	<a href={resolve('/login')}>Log in</a>
+	<a class="buttonPrimary" href={resolve('/register')}>Start a game</a>
+{/snippet}
+
 <div class="landing">
 	<header class="wrap siteHeader">
 		<a class="wordmark" href={resolve('/')}><LogoMark />Trivia<span>Battle</span></a>
-		<nav aria-label="Main" class="siteNav">
-			<a href="#how">How it works</a>
-			<a href="#categories">Categories</a>
-			<a href="#scoring">Scoring</a>
-			<a href={resolve('/login')}>Log in</a>
-			<a class="buttonPrimary" href={resolve('/register')}>Start a game</a>
-		</nav>
+		<nav aria-label="Main" class="siteNav">{@render links()}</nav>
+		<MobileMenu>{@render links()}</MobileMenu>
 	</header>
 
 	<section class="wrap hero">
@@ -499,13 +504,16 @@
 		font-size: 1.25rem;
 	}
 
+	/* The header links move into the menu. */
+	@media (max-width: 760px) {
+		.siteNav {
+			display: none;
+		}
+	}
+
 	@media (max-width: 640px) {
 		.wrap {
 			padding-inline: 1.25rem;
-		}
-
-		.siteNav {
-			gap: 1rem;
 		}
 
 		.demoChoices {

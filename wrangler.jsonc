@@ -20,7 +20,9 @@
 		"HTTPS_ONLY": "true",
 		// Verified addresses that become site admins (comma separated)
 		"ADMIN_EMAILS": "mike@bigbearded.dev",
-		"EMAIL_FROM": "Trivia Battle <no-reply@trivia-battle.com>"
+		"EMAIL_FROM": "Trivia Battle <no-reply@trivia-battle.com>",
+		// Public key of the contact form's Turnstile widget
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAG-MRxIgoCZ59DpS"
 	},
 	// Profile pictures, served from /avatars/<key>. Local dev uses an emulated bucket.
 	"r2_buckets": [{ "binding": "AVATARS", "bucket_name": "trivia-battle-avatars" }],
@@ -32,10 +34,13 @@
 		{ "name": "EMAIL_LIMITER", "namespace_id": "1002", "simple": { "limit": 3, "period": 60 } },
 		// Password sign-in and group invitations: per IP
 		{ "name": "LOGIN_LIMITER", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
-		{ "name": "INVITE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
+		{ "name": "INVITE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } },
+		// Contact form messages: per IP
+		{ "name": "CONTACT_LIMITER", "namespace_id": "1005", "simple": { "limit": 3, "period": 60 } }
 	],
 	"observability": { "enabled": true }
 	// Secrets, set once with `pnpm exec wrangler secret put <NAME>`:
+	// TURNSTILE_SECRET_KEY (with TURNSTILE_SITE_KEY in "vars" above, turns on the contact form's spam check),
 	// DATABASE_URL, BETTER_AUTH_SECRET, PARTYKIT_INTERNAL_SECRET (same value as the game server's),
 	// RESEND_API_KEY, and optionally GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (turns on Google sign-in).
 }
