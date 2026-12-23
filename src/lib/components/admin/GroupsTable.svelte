@@ -1,10 +1,20 @@
 <script lang="ts">
+	import { enhance } from '$app/forms'
+	import type { SubmitFunction } from '@sveltejs/kit'
 	import { timeAgo } from '$lib/admin'
 	import { planLabel } from '$lib/game-setup'
 	import { formatDate } from '$lib/leaderboard'
 	import type { AdminGroupRow } from '$lib/server/admin-stats'
 
 	let { groups }: { groups: AdminGroupRow[] } = $props()
+
+	// use:enhance ignores preventDefault, so ask inside its own submit hook.
+	const confirmDelete =
+		(name: string): SubmitFunction =>
+		({ cancel }) => {
+			const warning = `Permanently delete ${name}? Its members, invitations, seasons, leaderboard and shared scoreboard links are removed. This cannot be undone.`
+			if (!confirm(warning)) cancel()
+		}
 </script>
 
 {#if groups.length === 0}
@@ -22,6 +32,7 @@
 					<th scope="col">Last game</th>
 					<th scope="col">Created</th>
 					<th scope="col">Owner's plan</th>
+					<th scope="col">Actions</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -38,6 +49,14 @@
 						<td class="date">{timeAgo(group.lastGameAt)}</td>
 						<td class="date">{formatDate(group.createdAt)}</td>
 						<td>{planLabel(group.plan)}</td>
+						<td>
+							<form method="POST" action="?/deleteGroup" use:enhance={confirmDelete(group.name)}>
+								<input type="hidden" name="orgId" value={group.id} />
+								<button class="buttonDanger delete" type="submit" aria-label="Delete {group.name}">
+									Delete
+								</button>
+							</form>
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -75,5 +94,10 @@
 	.num {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
+	}
+	.delete {
+		min-height: 36px;
+		padding: 0.35rem 0.7rem;
+		font-size: 0.85rem;
 	}
 </style>

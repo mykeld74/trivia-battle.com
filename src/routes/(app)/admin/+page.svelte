@@ -5,7 +5,7 @@
 	import StatTiles from '$lib/components/admin/StatTiles.svelte'
 	import UsersTable from '$lib/components/admin/UsersTable.svelte'
 
-	let { data } = $props()
+	let { data, form } = $props()
 
 	const tiles = $derived([
 		{
@@ -67,6 +67,11 @@
 		<p class="muted">
 			A group's limits come from its owner's plan. Change a plan from the owner's user page.
 		</p>
+		{#if form?.deleted}
+			<p class="status statusSuccess" role="status">Deleted {form.deleted}.</p>
+		{:else if form?.message}
+			<p class="status buttonDanger" role="alert">{form.message}</p>
+		{/if}
 		<GroupsTable groups={data.groups} />
 	</section>
 </section>
