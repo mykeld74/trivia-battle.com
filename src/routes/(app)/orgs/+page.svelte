@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>Your organizations · Trivia Battle</title>
+	<title>Your groups · Trivia Battle</title>
 	<meta
 		name="description"
 		content="Open a group you belong to, or create one and invite people to play."
@@ -30,8 +30,8 @@
 
 <section class="page">
 	<div class="pageHeader">
-		<h1>Your Organizations</h1>
-		<p class="muted">Create or open an organization workspace.</p>
+		<h1>Your groups</h1>
+		<p class="muted">Open a group to play, or start a new one.</p>
 	</div>
 
 	<div class="layoutGridCards">
@@ -44,7 +44,7 @@
 	</div>
 
 	<section class="card layoutStack">
-		<h2>Create Organization</h2>
+		<h2>Create a group</h2>
 		{#if data.allowance.full}
 			<GroupLimitNotice allowance={data.allowance} />
 		{:else}

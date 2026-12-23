@@ -6,13 +6,13 @@
 </script>
 
 <svelte:head>
-	<title>Create organization · Trivia Battle</title>
+	<title>Create a group · Trivia Battle</title>
 	<meta name="description" content="Name a new group. Its short link is made for you." />
 </svelte:head>
 
 <section class="page">
 	<div class="card layoutStack">
-		<h1>Create organization</h1>
+		<h1>Create a group</h1>
 		{#if data.allowance.full}
 			<GroupLimitNotice allowance={data.allowance} />
 		{:else}
@@ -21,7 +21,7 @@
 					<span>Name</span>
 					<input name="name" required maxlength="80" />
 				</label>
-				<button class="buttonPrimary" type="submit">Create organization</button>
+				<button class="buttonPrimary" type="submit">Create group</button>
 			</form>
 		{/if}
 		{#if form?.message}

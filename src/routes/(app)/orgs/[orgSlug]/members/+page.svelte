@@ -154,7 +154,7 @@
 <section class="page">
 	<div class="pageHeader">
 		<h1>{data.org.name} members</h1>
-		<p class="muted">Manage members, approvals, and organization policies.</p>
+		<p class="muted">Manage members, approvals and group settings.</p>
 	</div>
 
 	<section class="card dashboardCard layoutStack">
